@@ -1,0 +1,14 @@
+.idea/
+/build/
+/almond.local.toml
+/.xmake/
+/.vs/
+/compile_commands.json
+/bazel-bin
+/bazel-out
+/bazel-testlogs
+/bazel-almond-math
+*.vcxproj.user
+*.DotSettings.user
+__pycache__/
+*.sln

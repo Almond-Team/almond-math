@@ -1,0 +1,6 @@
+# Almond Build generated paths
+/build/
+/.xmake/
+/.vs/
+/graphify-out/
+/vendor/

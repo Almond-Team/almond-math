@@ -1,0 +1,14 @@
+Checks: >
+  -*,
+  bugprone-*,
+  performance-*,
+  modernize-*,
+  portability-*,
+  -portability-avoid-pragma-once,
+  clang-diagnostic-cast-align,
+  cppcoreguidelines-*,
+  readability-*
+HeaderFilterRegex: '(^|[\\/])almond[\\/]math[\\/]'
+WarningsAsErrors: 'bugprone-narrowing-conversions,bugprone-implicit-widening-of-multiplication-result,clang-analyzer-*'
+# clang-tidy needs Clang's C++23 flag for the MSVC compilation database.
+ExtraArgs: ['/clang:-std=c++23']
