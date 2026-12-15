@@ -56,33 +56,23 @@ project "almond-math-batch"
         kind = "static",
         public_deps = { "almond-math-core" },
     }
-    files { "src/batch.cpp" }
+    files { "src/batch.cpp", "src/batch_rsqrt.cpp", "src/batch_rsqrt_avx.cpp" }
     headers { "include/almond/math/batch.hpp", "include/almond/math/batch/**/*.hpp" }
     publicincludedirs { "include" }
-
-project "almond-math-batch-tests"
-    kind "test"
-    files { "tests/batch_transforms.cpp" }
-    targetdeps { "almond-math-batch" }
 
 project "almond-math-graphics-example"
     kind "test"
     files { "examples/graphics_pipeline.cpp" }
     targetdeps { "almond-math-core" }
 
-project "almond-math-ega3-consumer"
+project "almond-math-ga-consumers"
     kind "test"
-    files { "tests/ega3_consumer.cpp" }
-    targetdeps { "almond-math-core" }
-
-project "almond-math-pga3-consumer"
-    kind "test"
-    files { "tests/pga3_consumer.cpp" }
-    targetdeps { "almond-math-core" }
-
-project "almond-math-cga3-consumer"
-    kind "test"
-    files { "tests/cga3_consumer.cpp" }
+    files {
+        "tests/ga_consumers.cpp",
+        "tests/ega3_consumer.cpp",
+        "tests/pga3_consumer.cpp",
+        "tests/cga3_consumer.cpp",
+    }
     targetdeps { "almond-math-core" }
 
 project "almond-math-ffi"
@@ -103,16 +93,20 @@ project "almond-math-domain-tests"
         "tests/linear_algebra.cpp",
         "tests/linalg_facade.cpp",
         "tests/linalg_numeric.cpp",
+        "tests/numerical.cpp",
         "tests/semantic_geometry.cpp",
         "tests/camera.cpp",
+        "tests/cpu_graphics.cpp",
         "tests/math_views.cpp",
         "tests/geometric_algebra.cpp",
         "tests/ga_products.cpp",
         "tests/ga_applications.cpp",
         "tests/cga.cpp",
+        "tests/batch_transforms.cpp",
+        "tests/batch_numeric.cpp",
         "tests/domain_tests.cpp",
     }
-    targetdeps { "almond-math-core" }
+    targetdeps { "almond-math-batch" }
 
 project "almond-math-tests"
     kind "test"
@@ -135,13 +129,13 @@ project "almond-math-fakeit-tests"
 project "almond-math-google-benchmarks"
     kind "benchmark"
     targetwhen { options = { benchmarks = true } }
-    files { "benchmarks/core_google.cpp" }
-    targetdeps { "almond-math-core" }
-
-project "almond-math-batch-benchmarks"
-    kind "benchmark"
-    targetwhen { options = { benchmarks = true } }
-    files { "benchmarks/batch_google.cpp" }
+    files {
+        "benchmarks/google_main.cpp",
+        "benchmarks/core_google.cpp",
+        "benchmarks/numeric_google.cpp",
+        "benchmarks/batch_google.cpp",
+        "benchmarks/cpu_coverage_google.cpp",
+    }
     targetdeps { "almond-math-batch" }
 
 project "almond-math-catch2-benchmarks"
@@ -158,10 +152,14 @@ project "almond-math-eigen"
     }
     headers { "include/almond/math/interop/eigen.hpp" }
 
-project "almond-math-eigen-smoke"
+project "almond-math-eigen-tests"
     kind "test"
     targetwhen { options = { eigen = true } }
-    files { "tests/eigen_smoke.cpp" }
+    files {
+        "tests/eigen_tests.cpp",
+        "tests/eigen_smoke.cpp",
+        "tests/eigen_numerical.cpp",
+    }
     targetdeps { "almond-math-eigen" }
 
 requirementsettings("host", "gtest/1.17.0", {
@@ -184,7 +182,6 @@ requirementsettings("host", "benchmark/1.10.0", {
     when = { options = { benchmarks = true } },
 })
     component("almond-math-google-benchmarks", "_benchmark")
-    component("almond-math-batch-benchmarks", "_benchmark")
 
 requirementsettings("host", "catch2/3.16.1", {
     when = { options = { benchmarks = true } },
