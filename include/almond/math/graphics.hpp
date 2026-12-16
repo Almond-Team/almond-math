@@ -1,6 +1,7 @@
 #pragma once
 
 #include "almond/math/geometry/aabb.hpp"
+#include "almond/math/geometry/blending.hpp"
 #include "almond/math/geometry/camera.hpp"
 #include "almond/math/geometry/interpolation.hpp"
 #include "almond/math/geometry/mesh_query.hpp"
@@ -8,8 +9,10 @@
 #include "almond/math/geometry/queries.hpp"
 #include "almond/math/geometry/rigid_motion.hpp"
 #include "almond/math/geometry/screen_ray.hpp"
+#include "almond/math/geometry/spatial_queries.hpp"
 #include "almond/math/geometry/triangle_query.hpp"
 #include "almond/math/geometry/trs.hpp"
 #include "almond/math/graphics/color.hpp"
+#include "almond/math/graphics/hdr.hpp"
 #include "almond/math/linalg.hpp"
 #include "almond/math/numeric/integer.hpp"

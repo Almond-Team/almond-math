@@ -9,6 +9,7 @@ namespace almond::math::tests
 	[[nodiscard]] auto ga_applications() -> bool;
 	[[nodiscard]] auto cga_applications() -> bool;
 	[[nodiscard]] auto numerical() -> bool;
+	[[nodiscard]] auto gpu_layout() -> bool;
 	[[nodiscard]] auto cpu_graphics() -> bool;
 	[[nodiscard]] auto batch_transforms() -> bool;
 	[[nodiscard]] auto batch_numeric() -> bool;

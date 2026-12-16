@@ -40,6 +40,7 @@ auto main() -> int
 	return run_cases({
 		{linalg_numeric, "Linear algebra numerical checks failed.\n"},
 		{numerical, "Numerical API checks failed.\n"},
+		{gpu_layout, "GPU exchange checks failed.\n"},
 		{geometry_primitives, "Geometric primitive checks failed.\n"},
 		{graphics_camera, "Camera projection checks failed.\n"},
 		{cpu_graphics, "CPU graphics checks failed.\n"},

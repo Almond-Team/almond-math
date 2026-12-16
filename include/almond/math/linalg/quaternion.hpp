@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <expected>
 #include <limits>
+#include <span>
 
 #include "almond/math/linalg/matrix.hpp"
 #include "almond/math/linalg/vector_ops.hpp"
@@ -212,6 +213,24 @@ namespace almond::math::linalg
 		                                                imaginary.front(), std::get<1>(imaginary), imaginary.back()});
 	}
 
+	namespace rotation_detail
+	{
+		/// Choose the same representative for equally short WXYZ arcs.
+		template <detail::SupportedCoefficient T>
+		[[nodiscard]] constexpr auto canonical(const Quat<T>& q) noexcept -> Quat<T>
+		{
+			const auto values = std::span{q.coefficients().coefficients().data(), 4};
+			for (const auto value : values)
+			{
+				if (value != T{})
+				{
+					return value < T{} ? Quat<T>{-q.coefficients()} : q;
+				}
+			}
+			return q;
+		}
+	} // namespace rotation_detail
+
 	template <detail::SupportedCoefficient T, typename From, typename To>
 	[[nodiscard]] auto slerp(const UnitQuat<T, From, To>& first, const UnitQuat<T, From, To>& second,
 	                         std::same_as<T> auto weight) noexcept -> std::expected<UnitQuat<T, From, To>, NumericError>
@@ -224,8 +243,8 @@ namespace almond::math::linalg
 		{
 			return std::unexpected(NumericError::invalid_argument);
 		}
-		const auto& left = first.raw().coefficients();
-		const auto& right = second.raw().coefficients();
+		const auto left = rotation_detail::canonical(first.raw()).coefficients();
+		const auto right = rotation_detail::canonical(second.raw()).coefficients();
 		const auto signed_dot = dot(left, right);
 		const auto aligned = scale(right, signed_dot < T{} ? T{-1} : T{1});
 		const auto cosine = std::min(T{1}, std::abs(signed_dot));

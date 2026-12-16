@@ -91,23 +91,6 @@ namespace almond::math::linalg
 		return UnitQuat<T, Tag>::from_axis_angle(cross_product, std::atan2(sine, cosine));
 	}
 
-	namespace rotation_detail
-	{
-		template <detail::SupportedCoefficient T>
-		[[nodiscard]] constexpr auto canonical(const Quat<T>& q) noexcept -> Quat<T>
-		{
-			const auto values = std::span{q.coefficients().coefficients().data(), 4};
-			for (const auto value : values)
-			{
-				if (value != T{})
-				{
-					return value < T{} ? -q : q;
-				}
-			}
-			return q;
-		}
-	} // namespace rotation_detail
-
 	template <detail::SupportedCoefficient T, typename Tag>
 	struct AxisAngle
 	{

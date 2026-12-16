@@ -384,7 +384,52 @@ namespace almond::math::geometry
 	}
 
 	template <detail::SupportedCoefficient T, ClipConvention Convention, typename Camera>
-	[[nodiscard]] auto unproject(const Projective<T, Convention, Camera>& projection,
+	struct Reconstruction
+	{
+		linalg::LinearMap<VectorSpace<4, ClipFrame<Convention, Camera>>, VectorSpace<4, Camera>, T> inverse;
+	};
+
+	template <detail::SupportedCoefficient T, ClipConvention Convention, typename Camera>
+	[[nodiscard]] auto prepare_reconstruction(const Projective<T, Convention, Camera>& projection) noexcept
+		-> std::expected<Reconstruction<T, Convention, Camera>, NumericError>
+	{
+		const auto inverse = linalg::try_inverse(projection.matrix);
+		if (!inverse)
+			return std::unexpected(inverse.error());
+		return Reconstruction<T, Convention, Camera>{*inverse};
+	}
+
+	template <detail::SupportedCoefficient T, ClipConvention Convention, typename Camera>
+	[[nodiscard]] auto view_z(const Projective<T, Convention, Camera>& projection,
+	                          std::type_identity_t<T> depth) noexcept -> std::expected<T, NumericError>
+	{
+		if (!std::isfinite(depth) || !detail::finite(projection.matrix))
+			return std::unexpected(NumericError::non_finite);
+		const auto& p = projection.matrix;
+		if (p(2, 0) != T{} || p(2, 1) != T{} || p(3, 0) != T{} || p(3, 1) != T{})
+			return std::unexpected(NumericError::invalid_argument);
+		const auto z = Convention.depth == DepthRange::zero_to_one ? depth : T{2} * depth - T{1};
+		const auto denominator = z * p(3, 2) - p(2, 2);
+		if (denominator == T{})
+			return std::unexpected(NumericError::zero_divisor);
+		const auto value = (p(2, 3) - z * p(3, 3)) / denominator;
+		if (!std::isfinite(value))
+			return std::unexpected(NumericError::out_of_range);
+		return value;
+	}
+
+	template <detail::SupportedCoefficient T, ClipConvention Convention, typename Camera>
+	[[nodiscard]] auto linear_depth(const Projective<T, Convention, Camera>& projection,
+	                                std::type_identity_t<T> depth) noexcept -> std::expected<T, NumericError>
+	{
+		const auto z = view_z(projection, depth);
+		if (!z)
+			return std::unexpected(z.error());
+		return Convention.handedness == Handedness::left ? *z : -*z;
+	}
+
+	template <detail::SupportedCoefficient T, ClipConvention Convention, typename Camera>
+	[[nodiscard]] auto unproject(const Reconstruction<T, Convention, Camera>& reconstruction,
 	                             const ScreenPoint<T, Convention, Camera>& screen, Viewport<T> viewport) noexcept
 		-> std::expected<Point<T, Camera>, NumericError>
 	{
@@ -392,11 +437,6 @@ namespace almond::math::geometry
 		if (!status)
 		{
 			return std::unexpected(status.error());
-		}
-		const auto inverse = linalg::try_inverse(projection.matrix);
-		if (!inverse)
-		{
-			return std::unexpected(inverse.error());
 		}
 		const auto& coords = screen.coordinates();
 		const auto sign = viewport.vertical == ScreenY::up ? T{1} : T{-1};
@@ -406,6 +446,20 @@ namespace almond::math::geometry
 			(T{2} * ((coords[0] - viewport.x) / viewport.width)) - T{1},
 			sign * ((T{2} * ((coords[1] - viewport.y) / viewport.height)) - T{1}), z, T{1});
 		// NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
-		return camera_detail::divide<Camera>(linalg::apply(*inverse, clip));
+		return camera_detail::divide<Camera>(linalg::apply(reconstruction.inverse, clip));
+	}
+
+	template <detail::SupportedCoefficient T, ClipConvention Convention, typename Camera>
+	[[nodiscard]] auto unproject(const Projective<T, Convention, Camera>& projection,
+	                             const ScreenPoint<T, Convention, Camera>& screen, Viewport<T> viewport) noexcept
+		-> std::expected<Point<T, Camera>, NumericError>
+	{
+		const auto status = camera_detail::validate(viewport);
+		if (!status)
+			return std::unexpected(status.error());
+		const auto prepared = prepare_reconstruction(projection);
+		if (!prepared)
+			return std::unexpected(prepared.error());
+		return unproject(*prepared, screen, viewport);
 	}
 } // namespace almond::math::geometry

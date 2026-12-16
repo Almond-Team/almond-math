@@ -1,0 +1,86 @@
+#include <iomanip>
+#include <string_view>
+
+#include "suite.hpp"
+auto main(int argc, char** argv) -> int
+{
+	using namespace gpu_tests;
+	std::cout << std::setprecision(17);
+	try
+	{
+		require(argc > 1, "provide the directory from tools/gpu/build.ps1");
+		std::string uuid;
+		bool validation = false, inject = false, timestamps = true, offline = false, external = false, measure = false;
+		for (int i = 2; i < argc; ++i)
+		{
+			std::string_view arg = argv[i];
+			if (arg.starts_with("--uuid="))
+				uuid = arg.substr(7);
+			else if (arg == "--validation")
+				validation = true;
+			else if (arg == "--inject")
+				inject = true;
+			else if (arg == "--no-timestamps")
+				timestamps = false;
+			else if (arg == "--offline")
+				offline = true;
+			else if (arg == "--external")
+				external = true;
+			else if (arg == "--measure")
+				measure = true;
+			else
+				require(false, "unknown argument");
+		}
+		if (external)
+		{
+			Host host(uuid, validation, timestamps);
+			Words input(257);
+			for (unsigned i = 0; i < 257; ++i)
+				input[i] = std::bit_cast<unsigned>(static_cast<float>(i));
+			for (auto kind : {"source", "ir"})
+				for (unsigned size : {32u, 64u})
+				{
+					Pipeline p{Path{argv[1]} / kind / ("external" + std::to_string(size) + ".spv"), size};
+					p.binding = size == 32 ? 3u : 5u;
+					auto values = host.run(p, input, 257, 257);
+					for (unsigned i = 0; i < 257; ++i)
+						require(values[i] == std::bit_cast<unsigned>(static_cast<float>(i * i)), "external client");
+				}
+			host.finish();
+			return 0;
+		}
+		comparison_cases();
+		vulkan_cases();
+		spirv_cases(argv[1]);
+		std::cout << "offline\tcomparisons-and-adapters\tpass\n";
+		if (offline)
+			return 0;
+		Host host(uuid, validation, timestamps);
+		Suite suite{host, argv[1], inject};
+		if (measure)
+		{
+			measurements(suite);
+			host.finish();
+			std::cout << "completed\tmeasurements\n";
+			return 0;
+		}
+		transfer_cases(suite);
+		numeric_cases(suite);
+		linalg_cases(suite);
+		transforms_cases(suite);
+		camera_cases(suite);
+		packing_cases(suite);
+		color_cases(suite);
+		geometry_cases(suite);
+		sampling_cases(suite);
+		ga_cases(suite);
+		host.finish();
+		std::cout << "completed\thardware\n";
+		return 0;
+	}
+	catch (const std::exception& e)
+	{
+		std::cerr << e.what() << '\n';
+		return 1;
+	}
+}

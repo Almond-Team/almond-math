@@ -3,12 +3,18 @@ workspace "almond-math"
     backend "xmake"
     cppstd(23)
     defaultprofile "debug"
-    options { ffi = false, tests = false, benchmarks = false, eigen = false }
+    options {
+        ffi = false, tests = false, benchmarks = false, eigen = false,
+        spirv = false, vulkan = false, gpu_tests = false,
+    }
     qualitysettings { clang_format_config = ".clang-format", clang_tidy_config = ".clang-tidy" }
     package {
         version = "0.1.0",
         main_target = "almond-math",
-        components = { "almond-math-core", "almond-math", "almond-math-ffi", "almond-math-batch" },
+        components = {
+            "almond-math-core", "almond-math", "almond-math-ffi", "almond-math-batch",
+            "almond-math-gpu", "almond-math-spirv", "almond-math-vulkan",
+        },
     }
 
     solutiondir "./"
@@ -16,6 +22,14 @@ workspace "almond-math"
 profile "debug"
 profile "release"
 profile "release-debug-info"
+
+profile "debug-gpu"
+    mode "debug"
+    profilesettings { options = { spirv = true, vulkan = true, gpu_tests = true } }
+
+profile "release-gpu"
+    mode "release"
+    profilesettings { options = { spirv = true, vulkan = true, gpu_tests = true } }
 
 profile "debug-tests"
     mode "debug"
@@ -37,17 +51,29 @@ profile "release-shared"
     mode "release"
     profilesettings { options = { ffi = true } }
 
+-- Keep SDK-specific and exchange headers in their own components.
+local function cpu_headers()
+    headers {
+        "include/almond/math/batch.hpp", "include/almond/math/graphics.hpp",
+        "include/almond/math/linalg.hpp", "include/almond/math/numeric.hpp",
+        "include/almond/math/sampling.hpp", "include/almond/math/sum.hpp", "include/almond/math/tensor.hpp",
+        "include/almond/math/batch/**/*.hpp", "include/almond/math/core/**/*.hpp",
+        "include/almond/math/ga/**/*.hpp", "include/almond/math/geometry/**/*.hpp",
+        "include/almond/math/graphics/**/*.hpp", "include/almond/math/interop/coefficients.hpp",
+        "include/almond/math/linalg/**/*.hpp", "include/almond/math/numeric/**/*.hpp",
+        "include/almond/math/storage/**/*.hpp",
+    }
+end
+
 project "almond-math-core"
     kind "header-only"
-    headers {
-        "include/almond/math/**/*.hpp",
-    }
+    cpu_headers()
     publicincludedirs { "include" }
 
 project "almond-math"
     kind "static"
     files { "src/library.cpp", "src/sum.cpp" }
-    headers { "include/**/*.hpp" }
+    cpu_headers()
     publicincludedirs { "include" }
     targetdeps { "almond-math-core" }
 
@@ -59,6 +85,50 @@ project "almond-math-batch"
     files { "src/batch.cpp", "src/batch_rsqrt.cpp", "src/batch_rsqrt_avx.cpp" }
     headers { "include/almond/math/batch.hpp", "include/almond/math/batch/**/*.hpp" }
     publicincludedirs { "include" }
+
+-- Manifest evaluation also runs for SDK-free CPU profiles.
+local sdk = env("VULKAN_SDK")
+local function sdk_paths(link)
+    if sdk and sdk ~= "" then
+        externalincludedirs { pathjoin(sdk, "Include") }
+        if link then
+            externallibdirs { pathjoin(sdk, "Lib") }
+        end
+    end
+end
+
+project "almond-math-gpu"
+    targetsettings { kind = "header-only", public_deps = { "almond-math-core" } }
+    headers { "include/almond/math/gpu.hpp", "include/almond/math/gpu/**/*.hpp" }
+
+project "almond-math-spirv"
+    targetsettings {
+        kind = "static",
+        when = { options = { spirv = true } },
+        public_deps = { "almond-math-gpu" },
+    }
+    headers { "include/almond/math/interop/spirv/*.hpp" }
+    files { "src/interop/spirv/*.cpp" }
+    sdk_paths(true)
+
+project "almond-math-vulkan"
+    targetsettings {
+        kind = "header-only",
+        when = { options = { vulkan = true } },
+        public_deps = { "almond-math-gpu" },
+    }
+    headers { "include/almond/math/interop/vulkan/*.hpp" }
+    sdk_paths(false)
+
+project "almond-math-gpu-tests"
+    kind "test"
+    targetwhen { options = { gpu_tests = true } }
+    targetdeps { "almond-math-spirv", "almond-math-vulkan", "almond-math-batch" }
+    files { "tests/gpu/**/*.cpp" }
+    sdk_paths(true)
+    syslinks { "vulkan-1" }
+    targetvariant { when = { profiles = { "debug-gpu" } }, syslinks = { "SPIRV-Toolsd", "spirv-cross-cored" } }
+    targetvariant { when = { profiles = { "release-gpu" } }, syslinks = { "SPIRV-Tools", "spirv-cross-core" } }
 
 project "almond-math-graphics-example"
     kind "test"
@@ -105,8 +175,9 @@ project "almond-math-domain-tests"
         "tests/batch_transforms.cpp",
         "tests/batch_numeric.cpp",
         "tests/domain_tests.cpp",
+        "tests/gpu_layout.cpp",
     }
-    targetdeps { "almond-math-batch" }
+    targetdeps { "almond-math-batch", "almond-math-gpu" }
 
 project "almond-math-tests"
     kind "test"
