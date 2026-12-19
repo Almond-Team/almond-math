@@ -95,6 +95,10 @@ namespace almond::math::batch::detail
 	                             const geometry::SpatialSetView<T, To, Role>& output) noexcept
 		-> std::expected<void, BatchError>
 	{
+		if (input.size() == 0 && output.size() == 0)
+		{
+			return {};
+		}
 		AffineCoefficients<T> transform{};
 		std::ranges::copy(std::span{map.linear.coefficients().data(), transform.linear.size()},
 		                  transform.linear.begin());

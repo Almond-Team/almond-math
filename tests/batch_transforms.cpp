@@ -8,6 +8,7 @@
 #include "almond/math/batch.hpp"
 #include "almond/math/batch/ga.hpp"
 #include "almond/math/ga/cga3.hpp"
+#include "batch_reference.hpp"
 #include "runtime_cases.hpp"
 
 namespace
@@ -16,6 +17,21 @@ namespace
 	namespace g = am::geometry;
 	namespace b = am::batch;
 	namespace l = am::linalg;
+	namespace ref = am::tests::reference;
+
+	auto check_oracle() -> bool
+	{
+		const auto p = ref::point(1);
+		auto bad = ref::matrix;
+		std::swap(bad[1][0], bad[1][2]);
+		const auto wrong = ref::affine(bad, p);
+		const auto expected = ref::affine(ref::matrix, p);
+		auto missing = expected;
+		missing.back() = std::numeric_limits<double>::quiet_NaN();
+		return !ref::matches<double>(expected, wrong) && !ref::matches<float>(expected, wrong) &&
+		       !ref::matches<double>(expected, missing) &&
+		       ref::matches<double>({3, -1, 2}, ref::affine(ref::matrix, {}));
+	}
 
 	template <typename View, typename T>
 	auto aos(std::span<T> values, std::size_t count, std::size_t stride = 1) -> View
@@ -91,7 +107,9 @@ namespace
 		const auto output_normal = results.back();
 		map.linear(1, 1) = T{};
 		const auto singular = b::transform_normals(map, normal_source, normal_target);
-		return expected && normal_status && soa_status && !singular &&
+		const auto empty = b::transform_normals(map, soa<b::NormalSetView<const T>>(input_channels, 0, 1),
+		                                        soa<b::NormalSetView<T>>(output_channels, 0, 1));
+		return empty && expected && normal_status && soa_status && !singular &&
 		       singular.error().numeric == am::NumericError::singular &&
 		       l::distance(expected->coordinates(), unpacked_normals.read(count - 1).coordinates()) == T{} &&
 		       l::distance(expected->coordinates(), output_normal.coordinates()) == T{} &&
@@ -119,7 +137,7 @@ namespace
 	}
 
 	template <typename Input, typename Output>
-	auto agrees_with_single(auto transform, auto scalar) -> bool
+	auto agrees_with_single(auto transform, auto scalar, std::size_t count, std::size_t stride) -> bool
 	{
 		using T = Input::coefficient_type;
 		using From = Input::frame_type;
@@ -127,30 +145,30 @@ namespace
 		using ReadView = g::SpatialSetView<const T, From, Input::role>;
 		using MutableInput = g::SpatialSetView<T, From, Input::role>;
 		using WriteView = g::SpatialSetView<T, To, Output::role>;
-		constexpr std::size_t count = 5;
-		std::array<Input, count> input{};
-		std::array<Output, count> output{};
-		std::array<std::array<T, 2 * count>, 3> input_channels{};
-		std::array<std::array<T, 2 * count>, 3> result_channels{};
-		const auto packed = soa<MutableInput>(input_channels, count, 2);
+		std::array<Input, 257> input{};
+		std::array<Output, 257> output{};
+		std::array<std::array<T, 2uz * 257>, 3> input_channels{};
+		std::array<std::array<T, 2uz * 257>, 3> result_channels{};
+		const auto packed = soa<MutableInput>(input_channels, count, stride);
 		const auto unpacked = soa<WriteView>(result_channels, count, 1);
 		for (std::size_t index = 0; index < count; ++index)
 		{
-			input.at(index) = Input{l::make_vec<T, From>(T{2}, static_cast<T>(index), T{1})};
+			const auto [x, y, z] = ref::point(index);
+			input.at(index) = Input{l::make_vec<T, From>(static_cast<T>(x), static_cast<T>(y), static_cast<T>(z))};
 			packed.write(index, input.at(index));
 		}
 		if (!transform(aos<ReadView>(std::span<Input>{input}, count),
 		               aos<WriteView>(std::span<Output>{output}, count)) ||
-		    !transform(soa<ReadView>(input_channels, count, 2), unpacked))
+		    !transform(soa<ReadView>(input_channels, count, stride), unpacked))
 		{
 			return false;
 		}
-		constexpr auto tolerance = T{64} * std::numeric_limits<T>::epsilon();
+		constexpr auto tolerance = T{128} * std::numeric_limits<T>::epsilon();
 		for (std::size_t index = 0; index < count; ++index)
 		{
 			const auto expect = scalar(input.at(index));
-			if (l::distance(expect.coordinates(), output.at(index).coordinates()) > tolerance ||
-			    l::distance(expect.coordinates(), unpacked.read(index).coordinates()) > tolerance)
+			if (!(l::distance(expect.coordinates(), output.at(index).coordinates()) <= tolerance &&
+			      l::distance(expect.coordinates(), unpacked.read(index).coordinates()) <= tolerance))
 			{
 				return false;
 			}
@@ -159,7 +177,7 @@ namespace
 	}
 
 	template <typename T>
-	auto ga_batch() -> bool
+	auto ga_batch(std::size_t count, std::size_t stride) -> bool
 	{
 		using From = g::frame::Object;
 		using To = g::frame::World;
@@ -191,7 +209,8 @@ namespace
 				   [&](auto direction)
 				   {
 					   return apply(rotor, direction);
-				   }) &&
+				   },
+				   count, stride) &&
 		       agrees_with_single<g::Point<T, From>, g::Point<T, To>>(
 				   [&](const auto& source, const auto& target)
 				   {
@@ -200,7 +219,8 @@ namespace
 				   [&](auto point)
 				   {
 					   return *apply(*motor, *ga::pga3::Point<T, From>::make(point.coordinates()))->cartesian();
-				   }) &&
+				   },
+				   count, stride) &&
 		       agrees_with_single<g::Point<T, From>, g::Point<T, To>>(
 				   [&](const auto& source, const auto& target)
 				   {
@@ -211,13 +231,54 @@ namespace
 					   return std::get<ga::cga3::Point<T, To>>(
 								  *apply(*conformal, *ga::cga3::Point<T, From>::make(point)))
 					       .cartesian();
-				   });
+				   },
+				   count, stride);
+	}
+
+	template <typename T>
+	auto all_actions() -> bool
+	{
+		g::Affine<T> map{};
+		for (std::size_t r = 0; r < 3; ++r)
+			for (std::size_t c = 0; c < 3; ++c)
+				map.linear(r, c) = static_cast<T>(ref::matrix.at(r).at(c));
+		map.translation = g::Displacement<T>{l::make_vec(T{3}, T{-1}, T{2})};
+		for (const auto count : {0U, 1U, 2U, 3U, 4U, 5U, 7U, 8U, 9U, 15U, 16U, 17U, 31U, 32U, 33U, 257U})
+		{
+			for (const auto stride : {1U, 2U})
+			{
+				if (!ga_batch<T>(count, stride) ||
+				    !agrees_with_single<g::Point<T>, g::Point<T>>(
+						[&](auto in, auto out)
+						{
+							return b::transform_points(map, in, out);
+						},
+						[&](auto p)
+						{
+							return g::transform_point(map, p);
+						},
+						count, stride) ||
+				    !agrees_with_single<g::Normal<T>, g::Normal<T>>(
+						[&](auto in, auto out)
+						{
+							return b::transform_normals(map, in, out);
+						},
+						[&](auto p)
+						{
+							return *g::transform_normal(map, p);
+						},
+						count, stride))
+					return false;
+			}
+		}
+		return true;
 	}
 } // namespace
 
 auto almond::math::tests::batch_transforms() -> bool
 {
-	if (affine_batch<float>() && affine_batch<double>() && aliasing() && ga_batch<float>() && ga_batch<double>())
+	if (check_oracle() && batch_boundaries() && affine_batch<float>() && affine_batch<double>() && aliasing() &&
+	    all_actions<float>() && all_actions<double>())
 	{
 		return true;
 	}

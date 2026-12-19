@@ -1,7 +1,8 @@
 #include <algorithm>
 #include <cstddef>
 
-#include "almond/math/batch/detail/kernel.hpp"
+#include "batch_dense.hpp"
+#include "batch_layout.hpp"
 
 namespace almond::math::batch::detail
 {
@@ -16,6 +17,16 @@ namespace almond::math::batch::detail
 		if (lhs_last < rhs.address || rhs_last < lhs.address)
 		{
 			return false;
+		}
+		// With a common period, disjoint byte ranges modulo the stride cannot meet.
+		if (lhs.step != 0 && lhs.step == rhs.step)
+		{
+			const auto gap = lhs.address < rhs.address ? rhs.address - lhs.address : lhs.address - rhs.address;
+			const auto delta = gap % lhs.step;
+			const auto earlier = lhs.address < rhs.address ? lhs.bytes : rhs.bytes;
+			const auto later = lhs.address < rhs.address ? rhs.bytes : lhs.bytes;
+			if (delta >= earlier && lhs.step - delta >= later)
+				return false;
 		}
 		// Compare actual object intervals, allowing disjoint strided views of the same allocation.
 		std::size_t left = 0;
@@ -117,48 +128,23 @@ namespace almond::math::batch::detail
 		{
 			return {};
 		}
-		const auto& destination = output.memory;
-		for (std::size_t first = 0; first < destination.size(); ++first)
+		switch (classify_layout(input, output, exact_in_place))
 		{
-			for (auto second = first + 1; second < destination.size(); ++second)
-			{
-				if (overlaps(destination.at(first), destination.at(second)))
-				{
-					return std::unexpected(BatchError{BatchErrorKind::overlap});
-				}
-			}
-		}
-		if (!(exact_in_place && input.memory == destination))
-		{
-			for (const auto& source : input.memory)
-			{
-				for (const auto& target : destination)
-				{
-					if (overlaps(source, target))
-					{
-						return std::unexpected(BatchError{BatchErrorKind::overlap});
-					}
-				}
-			}
-		}
-		if (input.read_object != nullptr || output.write_object != nullptr)
-		{
-			transform_objects(input, output, transform);
-		}
-		else
-		{
-			const auto unit = [](std::size_t stride)
-			{
-				return stride == 1;
-			};
-			if (std::ranges::all_of(input.strides, unit) && std::ranges::all_of(output.strides, unit))
-			{
-				transform_channels<true>(input, output, transform);
-			}
-			else
-			{
+			case Layout::conflict:
+				return std::unexpected(BatchError{BatchErrorKind::overlap});
+			case Layout::objects:
+				transform_objects(input, output, transform);
+				break;
+			case Layout::strided:
 				transform_channels<false>(input, output, transform);
-			}
+				break;
+			case Layout::dense:
+			case Layout::in_place:
+				if (input.size < 8)
+					transform_channels<true>(input, output, transform);
+				else
+					dense(input, output, transform);
+				break;
 		}
 		return {};
 	}

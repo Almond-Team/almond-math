@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -21,6 +22,13 @@ namespace gpu_tests
 	{
 		double upload{}, submit{}, wait{}, read{};
 		std::optional<double> gpu;
+		double setup{}, exchange{};
+	};
+	struct Series
+	{
+		unsigned passes, samples;
+		std::function<void(Words&)> pack;
+		std::function<void(const Words&, const Times&)> check;
 	};
 	struct Device
 	{
@@ -44,5 +52,6 @@ namespace gpu_tests
 		auto run(const Pipeline& pipeline, std::span<const std::uint32_t> input, std::size_t output_words,
 		         unsigned count, Times* times = nullptr) -> Words;
 		void finish();
+		void xyz(const Pipeline&, unsigned count, const Series&);
 	};
 } // namespace gpu_tests

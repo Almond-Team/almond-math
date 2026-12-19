@@ -27,6 +27,8 @@ namespace gpu_tests
 		}
 	};
 	void measurements(Suite&);
+	void measure_xyz(Suite&);
+	void xyz_comparison_cases();
 	void comparison_cases();
 	void numeric_cases(Suite& suite);
 	void linalg_cases(Suite& suite);

@@ -9,6 +9,7 @@ param(
     [switch]$Inject,
     [switch]$NoTimestamps,
     [switch]$Measure,
+    [switch]$MeasureXYZ,
     [switch]$Offline
 )
 $ErrorActionPreference='Stop'
@@ -21,6 +22,10 @@ $base="$reportDir/$Profile-$([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssffff'))
 $manifest=Get-Content "$Package/manifest.json" -Raw | ConvertFrom-Json -AsHashtable
 $exe="$root/build/almond/xmake/profile-$Profile/artifacts/bin/almond-math-gpu-tests.exe"
 $flags=@()
+if ($MeasureXYZ) {
+    if ($Profile -ne 'release-gpu' -or $Offline -or $Inject -or $Measure) {throw 'Use -MeasureXYZ alone with release-gpu hardware'}
+    $flags+='--measure-xyz'
+}
 if ($Measure) {
     if ($Profile -ne 'release-gpu' -or $Offline -or $Inject) {throw 'Use -Measure with release-gpu hardware'}
     $flags+='--measure'
@@ -119,7 +124,19 @@ if ($Measure -and !$rc -and $device -and $measures.Count -eq 8 -and $lines[-1] -
         if ($parts[8] -ne 'no-separate-copy' -or ($NoTimestamps -and $parts[10] -ne 'unavailable')) { $status='incomplete' }
     }
 }
+$xyzError=$null
+if ($MeasureXYZ -and !$rc -and $offlinePassed) {
+    $program='precise-column/ir/measure_xyz.spv'
+    try {
+        & "$PSScriptRoot/check-xyz.ps1" -Lines $lines -ExpectedHash $shaders[$program] -ActualHash (Get-FileHash "$Package/$program").Hash -NoTimestamps:$NoTimestamps
+        $status='xyz'
+    } catch {
+        $xyzError=$_.Exception.Message
+        $status='incomplete'
+    }
+}
 $report=[ordered]@{
+    xyz=@($lines -match '^xyz\s'); xyzError=$xyzError
     coverage=$coverage; timestampsDisabled=[bool]$NoTimestamps; measurements=$measures
     fp=$fp; observations=@($lines -match '^(fp32-|max-estimate-error)')
     stages=@{build='verified-hashes'; offline=$offlinePassed; deviceSelected=[bool]$device; missingCopies=$missingCopies
@@ -137,4 +154,4 @@ $report=[ordered]@{
 }
 $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$base.json"
 Write-Host "$status $($report.cases) cases $base.json"
-if ($rc -or $status -eq 'incomplete') { throw "$status $errors $($report.failures)" }
+if ($rc -or $status -eq 'incomplete') { throw "$status $xyzError $errors $($report.failures)" }

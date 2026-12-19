@@ -13,6 +13,7 @@
 #include <rtm/vector4f.h>
 #endif
 
+#include "../src/batch_observation.hpp"
 #include "almond/math/batch/numeric.hpp"
 #include "almond/math/linalg/vector_ops.hpp"
 
@@ -51,6 +52,11 @@ namespace
 		}
 		state.counters["max_rel_error"] = error;
 		state.counters["backend_id"] = static_cast<double>(bm::rsqrt_backend(policy, dispatch));
+		const auto observed = bm::detail::observe(read, write, policy, dispatch);
+		state.counters["native_blocks"] = static_cast<double>(observed.blocks);
+		state.counters["mixed_blocks"] = static_cast<double>(observed.mixed);
+		state.counters["scalar_items"] = static_cast<double>(observed.scalar);
+		state.counters["special_items"] = static_cast<double>(observed.special);
 		state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(size));
 	}
 

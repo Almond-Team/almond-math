@@ -6,6 +6,7 @@ workspace "almond-math"
     options {
         ffi = false, tests = false, benchmarks = false, eigen = false,
         spirv = false, vulkan = false, gpu_tests = false,
+        batch_lab = false, batch_highway = false, batch_xsimd = false,
     }
     qualitysettings { clang_format_config = ".clang-format", clang_tidy_config = ".clang-tidy" }
     package {
@@ -38,6 +39,22 @@ profile "debug-tests"
 profile "release-benchmarks"
     mode "release"
     profilesettings { options = { benchmarks = true } }
+
+profile "release-batch"
+    mode "release"
+    profilesettings { options = { benchmarks = true, batch_lab = true } }
+
+profile "release-batch-highway"
+    mode "release"
+    profilesettings { options = { benchmarks = true, batch_lab = true, batch_highway = true } }
+
+profile "release-batch-xsimd"
+    mode "release"
+    profilesettings { options = { benchmarks = true, batch_lab = true, batch_xsimd = true } }
+
+profile "release-batch-compare"
+    mode "release"
+    profilesettings { options = { benchmarks = true, batch_lab = true, batch_xsimd = true, batch_highway = true } }
 
 profile "debug-eigen"
     mode "debug"
@@ -173,6 +190,8 @@ project "almond-math-domain-tests"
         "tests/ga_applications.cpp",
         "tests/cga.cpp",
         "tests/batch_transforms.cpp",
+        "tests/batch_boundaries.cpp",
+        "tests/batch_reference.cpp",
         "tests/batch_numeric.cpp",
         "tests/domain_tests.cpp",
         "tests/gpu_layout.cpp",
@@ -197,9 +216,39 @@ project "almond-math-fakeit-tests"
     files { "tests/core_fakeit.cpp" }
     targetdeps { "almond-math-core" }
 
+project "almond-batch-lab-avx2"
+    targetsettings {
+        kind = "static",
+        when = { options = { batch_lab = true } },
+        sources = { "benchmarks/batch/avx2.cpp" },
+        cxxflags = { "/arch:AVX2", "/fp:precise" },
+    }
+    targetvariant { when = { options = { batch_highway = true } }, sources = { "benchmarks/batch/highway_avx.cpp" } }
+    targetvariant { when = { options = { batch_xsimd = true } }, sources = { "benchmarks/batch/xsimd_avx.cpp" } }
+
 project "almond-math-google-benchmarks"
     kind "benchmark"
     targetwhen { options = { benchmarks = true } }
+    targetvariant {
+        when = { options = { batch_lab = true } },
+        private_defines = { "ALMOND_BATCH_LAB" },
+        sources = {
+            "tests/batch_reference.cpp", "benchmarks/batch_stages.cpp",
+            "benchmarks/batch/cpp.cpp", "benchmarks/batch/suite.cpp", "benchmarks/batch/sse2.cpp",
+            "benchmarks/batch/distributions.cpp",
+            "benchmarks/batch/layouts.cpp",
+        },
+        cxxflags = { "/fp:precise", "/arch:SSE2" },
+        deps = { "almond-batch-lab-avx2" },
+    }
+    targetvariant {
+        when = { options = { batch_highway = true } },
+        private_defines = { "ALMOND_BATCH_HIGHWAY" }, sources = { "benchmarks/batch/highway.cpp" },
+    }
+    targetvariant {
+        when = { options = { batch_xsimd = true } },
+        private_defines = { "ALMOND_BATCH_XSIMD" }, sources = { "benchmarks/batch/xsimd.cpp" },
+    }
     files {
         "benchmarks/google_main.cpp",
         "benchmarks/core_google.cpp",
@@ -248,6 +297,18 @@ requirementsettings("host", "fakeit/2.5.0", {
     when = { options = { tests = true } },
 })
     component("almond-math-fakeit-tests", "root")
+
+requirementsettings("host", "highway/1.4.0", {
+    when = { options = { batch_lab = true, batch_highway = true } },
+})
+    component("almond-batch-lab-avx2", "hwy")
+    component("almond-math-google-benchmarks", "hwy")
+
+requirementsettings("host", "xsimd/14.2.0", {
+    when = { options = { batch_lab = true, batch_xsimd = true } },
+})
+    component("almond-batch-lab-avx2", "root")
+    component("almond-math-google-benchmarks", "root")
 
 requirementsettings("host", "benchmark/1.10.0", {
     when = { options = { benchmarks = true } },

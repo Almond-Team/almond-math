@@ -2,42 +2,16 @@
 #include <array>
 
 #include "almond/math/batch.hpp"
-
-#if defined(_M_X64) || defined(_M_IX86)
-#include <intrin.h>
-#endif
+#include "batch_cpu.hpp"
+#include "batch_observation.hpp"
 
 namespace almond::math::batch
 {
 	namespace
 	{
-		[[nodiscard]] auto avx_available() noexcept -> bool
-		{
-#if defined(_M_X64) || defined(_M_IX86)
-			std::array<int, 4> registers{};
-			__cpuid(registers.data(), 0);
-			if (registers.front() < 1)
-			{
-				return false;
-			}
-			__cpuid(registers.data(), 1);
-			constexpr unsigned osxsave = 1U << 27U;
-			constexpr unsigned avx = 1U << 28U;
-			const auto features = static_cast<unsigned>(registers.at(2));
-			if ((features & (avx | osxsave)) != (avx | osxsave))
-			{
-				return false;
-			}
-			constexpr unsigned x87_vector_state = (1U << 1U) | (1U << 2U);
-			return (_xgetbv(0) & x87_vector_state) == x87_vector_state;
-#elif defined(__x86_64__) || defined(__i386__)
-			return __builtin_cpu_supports("avx");
-#else
-			return false;
-#endif
-		}
-
-		auto sse_blocks(std::span<const float> input, std::span<float> output) noexcept -> std::size_t
+		template <bool Trace>
+		auto sse_blocks(std::span<const float> input, std::span<float> output, detail::Observation* stats) noexcept
+			-> std::size_t
 		{
 			std::size_t done = 0;
 #if defined(_M_X64) || defined(__SSE__) || (defined(_M_IX86_FP) && _M_IX86_FP >= 1)
@@ -52,10 +26,17 @@ namespace almond::math::batch
 				const auto normal = _mm_and_ps(_mm_cmpge_ps(value, smallest), _mm_cmple_ps(value, largest));
 				if (_mm_movemask_ps(normal) == 0xF)
 				{
+					if constexpr (Trace)
+						++stats->blocks;
 					_mm_storeu_ps(to.data(), _mm_rsqrt_ps(value));
 				}
 				else
 				{
+					if constexpr (Trace)
+					{
+						++stats->mixed;
+						stats->scalar += width;
+					}
 					std::ranges::transform(from, to.begin(), numeric::scalar_detail::native_rsqrt);
 				}
 				done += width;
@@ -94,14 +75,44 @@ namespace almond::math::batch
 		{
 			return RsqrtBackend::portable;
 		}
-		static const bool have_avx = avx_available();
-		if (dispatch == RsqrtDispatch::automatic && have_avx)
+		if (dispatch == RsqrtDispatch::automatic && detail::cpu().avx)
 		{
 			return RsqrtBackend::avx;
 		}
 		return numeric::scalar_detail::compiled_sse_rsqrt() ? RsqrtBackend::sse : RsqrtBackend::portable;
 	}
 
+	auto detail::observe(StridedSpan<const float> input, StridedSpan<float> output, numeric::RsqrtPolicy policy,
+	                     RsqrtDispatch dispatch) noexcept -> Observation
+	{
+		Observation stats{};
+		if (!check_ranges(input, output) || input.empty())
+			return stats;
+		for (std::size_t i = 0; i < input.size(); ++i)
+			if (!numeric::scalar_detail::normal_rsqrt_input(input.at({i})))
+				++stats.special;
+		const auto path = rsqrt_backend(policy, dispatch);
+		if (input.stride() != 1 || output.stride() != 1 || (path != RsqrtBackend::sse && path != RsqrtBackend::avx))
+		{
+			stats.scalar = input.size();
+			(void)rsqrt(input, output, policy, dispatch);
+		}
+		else
+		{
+			const std::span in{input.data(), input.size()};
+			const std::span out{output.data(), output.size()};
+			if (path == RsqrtBackend::avx)
+				observe_avx(in, out, stats);
+			else
+			{
+				const auto done = sse_blocks<true>(in, out, &stats);
+				stats.scalar += input.size() - done;
+				std::ranges::transform(in.subspan(done), out.subspan(done).begin(),
+				                       numeric::scalar_detail::native_rsqrt);
+			}
+		}
+		return stats;
+	}
 	void detail::contiguous_rsqrt(std::span<const float> input, std::span<float> output, RsqrtBackend backend) noexcept
 	{
 		switch (backend)
@@ -111,7 +122,7 @@ namespace almond::math::batch
 				break;
 			case RsqrtBackend::sse:
 				{
-					const auto done = sse_blocks(input, output);
+					const auto done = sse_blocks<false>(input, output, nullptr);
 					std::ranges::transform(input.subspan(done), output.subspan(done).begin(),
 					                       numeric::scalar_detail::native_rsqrt);
 					break;

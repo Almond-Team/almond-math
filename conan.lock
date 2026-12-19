@@ -1,7 +1,9 @@
 {
     "version": "0.5",
     "requires": [
+        "xsimd/14.2.0#8b2dba6fb790ec8b2f6ab819cf8e97f1%1794822477.293",
         "snitch/1.2.3#ffb8cd6ef53a2fd5ea5484b3aad1c656%1697357971.237",
+        "highway/1.4.0#96e316cc0703d31a89fa299e24228050%1777987748.939",
         "gtest/1.17.0#43201cc96e5d35332662ce8890cceb27%1786446850.202",
         "fakeit/2.5.0#7cd030fd3a6d9941c0df3bbcc7b04c93%1763384603.196",
         "eigen/5.0.1#5f0f72e012979ebc4dfc038c701b81ea%1782832367.568",

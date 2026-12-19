@@ -10,6 +10,7 @@ auto main(int argc, char** argv) -> int
 	{
 		require(argc > 1, "provide the directory from tools/gpu/build.ps1");
 		std::string uuid;
+		bool xyz = false;
 		bool validation = false, inject = false, timestamps = true, offline = false, external = false, measure = false;
 		for (int i = 2; i < argc; ++i)
 		{
@@ -28,9 +29,12 @@ auto main(int argc, char** argv) -> int
 				external = true;
 			else if (arg == "--measure")
 				measure = true;
+			else if (arg == "--measure-xyz")
+				xyz = true;
 			else
 				require(false, "unknown argument");
 		}
+		require(!xyz || !(measure || external || offline || inject), "incompatible XYZ arguments");
 		if (external)
 		{
 			Host host(uuid, validation, timestamps);
@@ -50,6 +54,7 @@ auto main(int argc, char** argv) -> int
 			return 0;
 		}
 		comparison_cases();
+		xyz_comparison_cases();
 		vulkan_cases();
 		spirv_cases(argv[1]);
 		std::cout << "offline\tcomparisons-and-adapters\tpass\n";
@@ -57,6 +62,13 @@ auto main(int argc, char** argv) -> int
 			return 0;
 		Host host(uuid, validation, timestamps);
 		Suite suite{host, argv[1], inject};
+		if (xyz)
+		{
+			measure_xyz(suite);
+			host.finish();
+			std::cout << "completed\txyz\n";
+			return 0;
+		}
 		if (measure)
 		{
 			measurements(suite);

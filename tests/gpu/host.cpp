@@ -307,8 +307,10 @@ namespace gpu_tests
 		}
 
 		auto execute(const Pipeline& p, std::span<const std::uint32_t> input, std::size_t output_words, unsigned count,
-		             Times& t) -> Words
+		             Times& t, const Series* series = nullptr) -> Words
 		{
+			const auto passes = series ? series->passes : 1u;
+			const auto directions = passes > 1 ? 2u : 1u;
 			const auto code = read(p.shader);
 			const auto in_stride = verify(p, code, 0, input.size_bytes());
 			require(output_words <= limits.maxStorageBufferRange / 4, "output range");
@@ -321,14 +323,10 @@ namespace gpu_tests
 			require(!input.empty() && output_words, "empty storage");
 			const auto groups = 1u + (count - 1u) / p.group;
 			require(groups <= limits.maxComputeWorkGroupCount[0], "dispatch limit");
+			const auto setup = Clock::now();
 			Cleanup scope;
 			auto src = buffer(scope, input.size_bytes(), in_stride, 1);
-			auto dst = buffer(scope, output_words * 4, out_stride, 2);
-			auto start = Clock::now();
-			std::memcpy(src.ptr + src.info.offset, input.data(), input.size_bytes());
-			src.sync(device, true);
-			dst.sync(device, true);
-			t.upload = micros(start);
+			auto dst = buffer(scope, series ? input.size_bytes() : output_words * 4, out_stride, 2);
 			VkDescriptorSetLayoutBinding bindings[2]{};
 			for (unsigned i = 0; i < 2; ++i)
 				bindings[i] = {p.binding + i, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
@@ -342,9 +340,9 @@ namespace gpu_tests
 				{
 					vkDestroyDescriptorSetLayout(device, layout, nullptr);
 				});
-			VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2};
+			VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * directions};
 			VkDescriptorPoolCreateInfo pool_info{
-				VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 1, 1, &size};
+				VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, directions, 1, &size};
 			VkDescriptorPool descriptors{};
 			vk(vkCreateDescriptorPool(device, &pool_info, nullptr, &descriptors));
 			scope.jobs.push_back(
@@ -354,21 +352,28 @@ namespace gpu_tests
 				});
 			VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, descriptors, 1,
 			                                  &layout};
-			VkDescriptorSet set{};
-			vk(vkAllocateDescriptorSets(device, &alloc, &set));
-			VkWriteDescriptorSet writes[2]{};
-			for (unsigned i = 0; i < 2; ++i)
-				writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-				             nullptr,
-				             set,
-				             p.binding + i,
-				             0,
-				             1,
-				             VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-				             nullptr,
-				             i ? &dst.info : &src.info,
-				             nullptr};
-			vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+			VkDescriptorSet sets[2]{};
+			for (unsigned d = 0; d < directions; ++d)
+			{
+				auto& set = sets[d];
+				auto from = d ? dst.info : src.info;
+				auto to = d ? src.info : dst.info;
+				to.range = output_words * 4;
+				vk(vkAllocateDescriptorSets(device, &alloc, &set));
+				VkWriteDescriptorSet writes[2]{};
+				for (unsigned i = 0; i < 2; ++i)
+					writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+					             nullptr,
+					             set,
+					             p.binding + i,
+					             0,
+					             1,
+					             VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+					             nullptr,
+					             i ? &to : &from,
+					             nullptr};
+				vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+			}
 			VkPushConstantRange range{VK_SHADER_STAGE_COMPUTE_BIT, 0, 4};
 			VkPipelineLayoutCreateInfo plc{
 				VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 1, &layout, 1, &range};
@@ -413,22 +418,32 @@ namespace gpu_tests
 				{
 					vkFreeCommandBuffers(device, pool, 1, &cmd);
 				});
-			VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr,
-			                               VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
+			VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, 0, nullptr};
 			vk(vkBeginCommandBuffer(cmd, &begin));
 			VkMemoryBarrier upload{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_HOST_WRITE_BIT,
 			                       VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
 			vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &upload,
 			                     0, nullptr, 0, nullptr);
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-			vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set, 0, nullptr);
 			vkCmdPushConstants(cmd, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, 4, &count);
 			if (queries)
 			{
 				vkCmdResetQueryPool(cmd, queries, 0, 2);
 				vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, 0);
 			}
-			vkCmdDispatch(cmd, groups, 1, 1);
+			for (unsigned pass = 0; pass < passes; ++pass)
+			{
+				if (pass)
+				{
+					constexpr auto access = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+					VkMemoryBarrier dependency{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, access, access};
+					vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &dependency, 0, nullptr, 0,
+					                     nullptr);
+				}
+				vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &sets[pass % 2], 0, nullptr);
+				vkCmdDispatch(cmd, groups, 1, 1);
+			}
 			if (queries)
 				vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries, 1);
 			VkMemoryBarrier download{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_WRITE_BIT,
@@ -447,35 +462,69 @@ namespace gpu_tests
 			VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
 			submit.commandBufferCount = 1;
 			submit.pCommandBuffers = &cmd;
-			start = Clock::now();
-			vk(vkQueueSubmit(queue, 1, &submit, fence));
-			t.submit = micros(start);
-			start = Clock::now();
-			const auto status = vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
-			t.wait = micros(start);
-			if (status != VK_SUCCESS)
+			t.setup = micros(setup);
+			Words result(output_words), packed(series ? input.size() : 0);
+			for (unsigned sample = 0; sample < (series ? series->samples : 1u); ++sample)
 			{
-				vkDeviceWaitIdle(device);
-				vk(status);
+				if (sample)
+					vk(vkResetFences(device, 1, &fence));
+				if (series)
+					std::memset(dst.ptr + dst.info.offset, 0xff, output_words * 4);
+				const auto exchange = Clock::now();
+				if (series)
+				{
+					series->pack(packed);
+					require(packed.size() == input.size(), "XYZ input size");
+					input = packed;
+					std::memcpy(dst.ptr + dst.info.offset + output_words * 4, input.data() + output_words, 48);
+				}
+				std::memcpy(src.ptr + src.info.offset, input.data(), input.size_bytes());
+				src.sync(device, true);
+				dst.sync(device, true);
+				t.upload = micros(exchange);
+				auto start = Clock::now();
+				vk(vkQueueSubmit(queue, 1, &submit, fence));
+				t.submit = micros(start);
+				start = Clock::now();
+				const auto status = vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
+				t.wait = micros(start);
+				if (status != VK_SUCCESS)
+				{
+					vkDeviceWaitIdle(device);
+					vk(status);
+				}
+				auto& final_buffer = passes % 2 ? dst : src;
+				start = Clock::now();
+				final_buffer.sync(device, false);
+				std::memcpy(result.data(), final_buffer.ptr + final_buffer.info.offset, output_words * 4);
+				t.read = micros(start);
+				t.exchange = micros(exchange);
+				if (queries)
+				{
+					std::uint64_t stamps[2]{};
+					vk(vkGetQueryPoolResults(device, queries, 0, 2, sizeof(stamps), stamps, sizeof(stamps[0]),
+					                         VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
+					const auto mask = UINT64_MAX >> (64 - bits);
+					t.gpu = static_cast<double>((stamps[1] - stamps[0]) & mask) * limits.timestampPeriod / 1000.;
+				}
+				auto& other = passes % 2 ? src : dst;
+				other.sync(device, false);
+				src.guards();
+				dst.guards();
+				if (series)
+				{
+					for (auto* buf : {&src, &dst})
+						require(!std::memcmp(buf->ptr + buf->info.offset + output_words * 4,
+						                     input.data() + output_words, 48),
+						        "XYZ map modified");
+				}
+				if (passes == 1)
+					require(!std::memcmp(src.ptr + src.info.offset, input.data(), input.size_bytes()),
+					        "input modified");
+				require(!errors, "validation errors");
+				if (series)
+					series->check(result, t);
 			}
-			if (queries)
-			{
-				std::uint64_t stamps[2]{};
-				vk(vkGetQueryPoolResults(device, queries, 0, 2, sizeof(stamps), stamps, sizeof(stamps[0]),
-				                         VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
-				const auto mask = UINT64_MAX >> (64 - bits);
-				t.gpu = static_cast<double>((stamps[1] - stamps[0]) & mask) * limits.timestampPeriod / 1000.;
-			}
-			Words result(output_words);
-			start = Clock::now();
-			dst.sync(device, false);
-			std::memcpy(result.data(), dst.ptr + dst.info.offset, output_words * 4);
-			t.read = micros(start);
-			src.sync(device, false);
-			src.guards();
-			dst.guards();
-			require(!std::memcmp(src.ptr + src.info.offset, input.data(), input.size_bytes()), "input modified");
-			require(!errors, "validation errors");
 			return result;
 		}
 	};
@@ -492,6 +541,14 @@ namespace gpu_tests
 		if (times)
 			*times = measured;
 		return output;
+	}
+	void Host::xyz(const Pipeline& p, unsigned count, const Series& series)
+	{
+		require(series.passes && series.samples && count <= (UINT32_MAX - 12) / 3, "invalid XYZ extent");
+		const auto words = 3ull * count;
+		Words storage(words + 12);
+		Times t;
+		state->execute(p, storage, words, count, t, &series);
 	}
 	void Host::finish()
 	{

@@ -1,6 +1,6 @@
 #include <algorithm>
 
-#include "almond/math/batch/numeric.hpp"
+#include "batch_observation.hpp"
 
 #if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
 #include <immintrin.h>
@@ -18,7 +18,9 @@
 
 namespace almond::math::batch::detail
 {
-	ALMOND_AVX_FUNCTION void avx_rsqrt(std::span<const float> input, std::span<float> output) noexcept
+	template <bool Trace>
+	ALMOND_AVX_FUNCTION void avx_loop(std::span<const float> input, std::span<float> output,
+	                                  Observation* stats) noexcept
 	{
 		std::size_t done = 0;
 #if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
@@ -34,17 +36,34 @@ namespace almond::math::batch::detail
 				_mm256_and_ps(_mm256_cmp_ps(value, smallest, _CMP_GE_OQ), _mm256_cmp_ps(value, largest, _CMP_LE_OQ));
 			if (_mm256_movemask_ps(normal) == 0xFF)
 			{
+				if constexpr (Trace)
+					++stats->blocks;
 				_mm256_storeu_ps(to.data(), _mm256_rsqrt_ps(value));
 			}
 			else
 			{
+				if constexpr (Trace)
+				{
+					++stats->mixed;
+					stats->scalar += width;
+				}
 				std::ranges::transform(from, to.begin(), numeric::scalar_detail::native_rsqrt);
 			}
 			done += width;
 		}
 		_mm256_zeroupper();
 #endif
+		if constexpr (Trace)
+			stats->scalar += input.size() - done;
 		std::ranges::transform(input.subspan(done), output.subspan(done).begin(), numeric::scalar_detail::native_rsqrt);
+	}
+	void avx_rsqrt(std::span<const float> in, std::span<float> out) noexcept
+	{
+		avx_loop<false>(in, out, nullptr);
+	}
+	void observe_avx(std::span<const float> in, std::span<float> out, Observation& stats) noexcept
+	{
+		avx_loop<true>(in, out, &stats);
 	}
 } // namespace almond::math::batch::detail
 

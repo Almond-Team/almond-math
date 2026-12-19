@@ -24,6 +24,7 @@
         @{ Name='variation'; File='examples/shaders/variation.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='ga'; File='tests/gpu/shaders/ga.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='measure_affine'; File='tests/gpu/measure/affine.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='measure_xyz'; File='tests/gpu/measure/affine_xyz.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='measure_normal'; File='tests/gpu/measure/normal.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='measure_camera'; File='tests/gpu/measure/camera.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='measure_pack'; File='tests/gpu/measure/pack.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }

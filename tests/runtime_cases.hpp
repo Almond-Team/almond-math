@@ -12,6 +12,7 @@ namespace almond::math::tests
 	[[nodiscard]] auto gpu_layout() -> bool;
 	[[nodiscard]] auto cpu_graphics() -> bool;
 	[[nodiscard]] auto batch_transforms() -> bool;
+	[[nodiscard]] auto batch_boundaries() -> bool;
 	[[nodiscard]] auto batch_numeric() -> bool;
 
 	[[nodiscard]] auto ega3_consumer() -> bool;
