@@ -70,14 +70,14 @@ namespace almond::math::geometry
 		const T half = camera.centers == PixelCenters::integer ? T{0.5} : T{};
 		const T xscale = viewport.width / camera.width, yscale = viewport.height / camera.height;
 		const auto w = C.handedness == Handedness::left ? p[2] : X{-p[2]};
-		const auto center_y = camera.vertical == viewport.vertical ? k[3] + half : -k[3] + (camera.height - half);
+		const auto center_y = camera.vertical == viewport.vertical ? X{k[3] + half} : X{-k[3] + (camera.height - half)};
 		const auto y = viewport.vertical == ScreenY::up ? p[1] : X{-p[1]};
 		return {(p[0] * k[0] / w + k[2] + half) * xscale + viewport.x, (y * k[1] / w + center_y) * yscale + viewport.y};
 	}
 	template <typename X, typename T>
 	auto observation_loss(const std::array<X, 2>& pixel, const std::array<T, 2>& observation) -> X
 	{
-		auto dx = pixel[0] - observation[0], dy = pixel[1] - observation[1];
+		X dx = pixel[0] - observation[0], dy = pixel[1] - observation[1];
 		return (dx * dx + dy * dy) * T{0.5};
 	}
 	template <typename T, ClipConvention C, typename Camera>

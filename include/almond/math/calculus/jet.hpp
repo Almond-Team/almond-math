@@ -32,7 +32,10 @@ namespace almond::math::numbers
 		}
 		friend constexpr auto operator-(const MultiJet& a, const MultiJet& b) noexcept -> MultiJet
 		{
-			return a + (-b);
+			MultiJet result{a.real - b.real};
+			for (std::size_t i = 0; i < N; ++i)
+				result.tangent[i] = a.tangent[i] - b.tangent[i];
+			return result;
 		}
 		friend constexpr auto operator*(const MultiJet& a, const MultiJet& b) noexcept -> MultiJet
 		{
@@ -43,11 +46,17 @@ namespace almond::math::numbers
 		}
 		friend constexpr auto operator*(const MultiJet& a, T b) noexcept -> MultiJet
 		{
-			return a * MultiJet{b};
+			MultiJet result{a.real * b};
+			for (std::size_t i = 0; i < N; ++i)
+				result.tangent[i] = a.tangent[i] * b;
+			return result;
 		}
 		friend constexpr auto operator*(T a, const MultiJet& b) noexcept -> MultiJet
 		{
-			return MultiJet{a} * b;
+			MultiJet result{a * b.real};
+			for (std::size_t i = 0; i < N; ++i)
+				result.tangent[i] = a * b.tangent[i];
+			return result;
 		}
 		constexpr auto operator==(const MultiJet&) const -> bool = default;
 	};
@@ -97,7 +106,10 @@ namespace almond::math::numbers
 	template <FirstOrder J>
 	constexpr auto operator/(const J& a, typename jet_traits<J>::scalar b) noexcept -> J
 	{
-		return a / J{b};
+		J result{a.real / b};
+		for (std::size_t i = 0; i < jet_traits<J>::width; ++i)
+			tangent(result, i) = tangent(a, i) / b;
+		return result;
 	}
 	template <FirstOrder J>
 	constexpr auto operator/(typename jet_traits<J>::scalar a, const J& b) noexcept -> J
@@ -107,17 +119,23 @@ namespace almond::math::numbers
 	template <FirstOrder J>
 	constexpr auto operator+(const J& a, typename jet_traits<J>::scalar b) noexcept -> J
 	{
-		return a + J{b};
+		auto result = a;
+		result.real = a.real + b;
+		return result;
 	}
 	template <FirstOrder J>
 	constexpr auto operator+(typename jet_traits<J>::scalar a, const J& b) noexcept -> J
 	{
-		return J{a} + b;
+		auto result = b;
+		result.real = a + b.real;
+		return result;
 	}
 	template <FirstOrder J>
 	constexpr auto operator-(const J& a, typename jet_traits<J>::scalar b) noexcept -> J
 	{
-		return a - J{b};
+		auto result = a;
+		result.real = a.real - b;
+		return result;
 	}
 	template <FirstOrder J>
 	constexpr auto operator-(typename jet_traits<J>::scalar a, const J& b) noexcept -> J

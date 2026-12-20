@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <memory_resource>
 
 #include "almond/math/graph/node_builder.hpp"
 #include "almond/math/graph/relation_builder.hpp"
@@ -10,7 +11,7 @@ namespace almond::math::graph
 	struct Step
 	{
 		Node node;
-		std::vector<std::size_t> operands, consumers;
+		std::pmr::vector<std::size_t> operands, consumers;
 	};
 	class Plan
 	{
@@ -34,6 +35,8 @@ namespace almond::math::graph
 		struct Data
 		{
 			Identity identity;
+			// The immutable topology and its adjacency lists have the same lifetime.
+			std::pmr::monotonic_buffer_resource edges{std::pmr::new_delete_resource()};
 			std::vector<Step> steps;
 			std::vector<std::size_t> order;
 		};

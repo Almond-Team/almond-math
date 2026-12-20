@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <numeric>
 #include <ranges>
 
 #include "almond/math/graph/plan.hpp"
@@ -14,7 +15,8 @@ namespace almond::math::graph
 		auto& steps = data->steps;
 		steps.reserve(count);
 		for (const auto& node : nodes.nodes())
-			steps.push_back({node, std::vector<std::size_t>(node.inputs.size(), count), {}});
+			steps.push_back({node, std::pmr::vector<std::size_t>(node.inputs.size(), count, &data->edges),
+			                 std::pmr::vector<std::size_t>(&data->edges)});
 		for (auto [source, dest, slot] : edges.relations())
 		{
 			for (auto port : {source, dest})
@@ -34,6 +36,8 @@ namespace almond::math::graph
 		}
 		std::vector<std::size_t> incoming(count);
 		auto& order = data->order;
+		order.reserve(count);
+		bool ordered = true;
 		for (std::size_t index = 0; index < count; ++index)
 		{
 			const auto& operands = steps[index].operands;
@@ -42,6 +46,7 @@ namespace almond::math::graph
 				const auto parent = operands[slot];
 				if (parent == count)
 					return std::unexpected(Failure{Error::missing, id.id(index), slot});
+				ordered = ordered && parent < index;
 				auto& children = steps[parent].consumers;
 				// Two uses in one expression are two operands but a single scheduling dependency.
 				if (children.empty() || children.back() != index)
@@ -52,6 +57,13 @@ namespace almond::math::graph
 			}
 			if (!incoming[index])
 				order.push_back(index);
+		}
+		// Recorders emit producers before consumers. Keep independent branches contiguous.
+		if (ordered)
+		{
+			order.resize(count);
+			std::iota(order.begin(), order.end(), std::size_t{});
+			return Plan{std::move(data)};
 		}
 		for (std::size_t i = 0; i < order.size(); ++i)
 		{

@@ -48,7 +48,7 @@ namespace almond::math::graph
 		Kind kind;
 		std::string name;
 		Descriptor result;
-		std::vector<Descriptor> inputs;
+		std::span<const Descriptor> inputs;
 		Kernel evaluate;
 		std::any constant;
 		std::size_t (*measure)(const std::any&){};

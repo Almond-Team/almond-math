@@ -1,8 +1,6 @@
-
-
-
 #include <array>
 #include <future>
+#include <stdexcept>
 
 #include "almond/math/geometry/roles.hpp"
 #include "almond/math/graph.hpp"
@@ -308,10 +306,69 @@ namespace almond::math::tests
 				return false;
 			return run.statistics().bytes == 0 && run.statistics().peak_bytes == 3 * sizeof(double);
 		}
+		auto failed_run() -> bool
+		{
+			Recorder g;
+			auto x = g.input<double>("x");
+			auto negated = g.apply<double>("negate", std::negate<>{}, x);
+			auto checked = g.apply<double>(
+				"positive",
+				[](double a)
+				{
+					if (a < 0)
+						throw std::domain_error("negative");
+					return a;
+				},
+				negated);
+			Execution run{g.finish().value()};
+			run.set_budget(sizeof(double));
+			run.set(x, 1).value();
+			try
+			{
+				run.run(std::array{negated.node, checked.node}).value();
+				return false;
+			}
+			catch (const std::domain_error&)
+			{
+				if (run.read(negated) || run.read(checked))
+					return false;
+			}
+			run.set(x, -2).value();
+			return run.evaluate(checked) == 2 && run.evaluate(checked) == 2 && run.statistics().bytes == sizeof(double);
+		}
+		auto pinned_cache() -> bool
+		{
+			Recorder graph;
+			auto x = graph.input<double>("x"), y = graph.input<double>("y");
+			auto a = graph.apply<double>("a", std::negate<>{}, x);
+			auto b = graph.apply<double>("b", std::negate<>{}, y);
+			auto result = graph.apply<double>("sum", std::plus<>{}, a, b);
+			Execution run{graph.finish().value()};
+			run.set_budget(sizeof(double));
+			run.set(x, 2.).value();
+			run.set(y, 3.).value();
+			// b is pinned even though evaluating a evicts b before the sum consumes it.
+			if (run.evaluate(b) != -3 || !run.run(std::array{result.node, result.node, b.node}) ||
+			    run.read(result) != -5 || run.read(b) != -3 || run.evaluations(b.node) != 1)
+				return false;
+			run.clear_cache();
+			if (run.read(result) != -5 || run.read(b) != -3 || run.statistics().bytes)
+				return false;
+			run.set_budget(3 * sizeof(double));
+			for (int i = 1; i <= 100; ++i)
+			{
+				run.set(x, i).value();
+				run.set(y, i * 2.).value();
+				if (run.evaluate(result) != -3. * i || run.evaluate(result) != -3. * i ||
+				    run.statistics().bytes != 3 * sizeof(double))
+					return false;
+			}
+			return !run.read(b) && run.statistics().hits >= 101;
+		}
 	} // namespace
 	auto graph_contracts() -> bool
 	{
-		return descriptors() && cache_limits() && versions() && ownership() && recording() && execution() &&
-		       selection() && validation() && builders();
+		return failed_run() && pinned_cache() && descriptors() && cache_limits() && versions() && ownership() &&
+		       recording() && execution() && selection() && validation() && builders();
 	}
 } // namespace almond::math::tests

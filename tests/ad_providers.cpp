@@ -2,6 +2,7 @@
 
 #include "almond/math/calculus.hpp"
 #include "almond/math/calculus/reverse.hpp"
+#include "cases/forward_provider.hpp"
 #include "cases/providers.hpp"
 
 TEST(DifferentiationProviders, DerivativeOfSquare)
@@ -94,7 +95,6 @@ TEST(DifferentiationProviders, HigherOrders)
 		EXPECT_DOUBLE_EQ(d[n], series.derivative(n).value());
 }
 
-#include "cases/loss_provider.hpp"
 TEST(DifferentiationProviders, SharedCameraLoss)
 {
 	namespace loss = almond::math::examples::camera_loss;
@@ -105,4 +105,20 @@ TEST(DifferentiationProviders, SharedCameraLoss)
 	EXPECT_LT(loss::error(g, reference), 1.e-10);
 	EXPECT_LT(loss::error(g, loss::reverse(plan, x)), 1.e-10);
 	EXPECT_LT(loss::error(g, loss::forward<4>(x)), 1.e-10);
+}
+TEST(DifferentiationProviders, RepeatedCameraLoss)
+{
+	namespace loss = almond::math::examples::camera_loss;
+	namespace reference = almond::math::tests::providers;
+	auto baseline = loss::inputs();
+	auto replay = reference::record_camera(baseline);
+	for (std::size_t n : {0, 3, 26, 256, 257, 0})
+	{
+		auto x = baseline;
+		loss::update(x, n, .125);
+		auto result = loss::analytical(x);
+		EXPECT_LT(loss::error(result, replay(x)), 1.e-10);
+		EXPECT_LT(loss::error(result, reference::camera_forward<autodiff::dual>(x)), 1.e-10);
+		EXPECT_LT(loss::error(result, reference::camera_forward<autodiff::real>(x)), 1.e-10);
+	}
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <concepts>
 #include <type_traits>
 #include <utility>
@@ -47,7 +48,7 @@ namespace almond::math::graph
 			return add<T>({Kind::output,
 			               std::move(name),
 			               describe<T>(),
-			               {describe<T>()},
+			               signature<T>(),
 			               [](Arguments args)
 			               {
 							   return *args.front();
@@ -63,10 +64,17 @@ namespace almond::math::graph
 				return invoke<Result, Inputs...>(fn, args, std::index_sequence_for<Inputs...>{});
 			};
 			return add<Result>(
-				{Kind::operation, std::move(name), describe<Result>(), {describe<Inputs>()...}, std::move(call), {}});
+				{Kind::operation, std::move(name), describe<Result>(), signature<Inputs...>(), std::move(call), {}});
 		}
 
 	private:
+		// Port descriptors are immutable and identical for every instance of the same signature.
+		template <typename... Inputs>
+		static auto signature() -> std::span<const Descriptor>
+		{
+			static const std::array<Descriptor, sizeof...(Inputs)> descriptors{describe<Inputs>()...};
+			return descriptors;
+		}
 		template <typename T>
 		auto add(Node node) -> Port<T>
 		{

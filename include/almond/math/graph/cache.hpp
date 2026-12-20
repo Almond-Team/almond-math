@@ -3,6 +3,7 @@
 #include <any>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <type_traits>
 #include <vector>
@@ -16,7 +17,7 @@ namespace almond::math::graph
 	};
 	struct Statistics
 	{
-		std::size_t hits{}, evaluations{}, evictions{}, bytes{}, peak_bytes{};
+		std::size_t hits{}, evaluations{}, evictions{}, bytes{}, peak_bytes{}, bypasses{};
 	};
 	/// Unknown heap-owning payloads bypass the cache unless explicitly measured.
 	template <typename T>
@@ -46,11 +47,12 @@ namespace almond::math::graph
 			std::optional<Version> version;
 			bool borrowed{};
 		};
+		inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
 		struct Entry
 		{
-			std::any value;
-			std::size_t bytes{}, evaluations{};
-			std::uint64_t stamp{};
+			std::size_t bytes{}, evaluations{}, uses{};
+			std::size_t older = none, newer = none;
+			bool published{}, invalidated{};
 		};
 	} // namespace internal
 } // namespace almond::math::graph

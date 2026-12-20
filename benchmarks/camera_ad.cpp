@@ -1,6 +1,6 @@
-#include <benchmark/benchmark.h>
+#include <chrono>
 
-#include "../examples/camera_loss.hpp"
+#include "camera_benchmark.hpp"
 
 namespace
 {
@@ -29,64 +29,144 @@ namespace
 			}
 		}
 	}
+	using almond::math::benchmarks::measure_camera;
+	template <auto Method>
+	void direct(benchmark::State& state)
+	{
+		measure_camera(state, Method);
+	}
+	template <ad::reverse::Optimization Level>
+	void cold(benchmark::State& state)
+	{
+		measure_camera(state,
+		               [](const loss::Inputs& x)
+		               {
+						   auto program = loss::prepare(Level);
+						   return loss::reverse(program, x);
+					   });
+	}
+	// Time the stage itself. Destruction and the surrounding stages stay outside this interval.
+	using Clock = std::chrono::steady_clock;
+	template <bool Reserved>
+	void record_camera(benchmark::State& state)
+	{
+		const auto capacity = []()
+		{
+			ad::reverse::Tape<double> tape;
+			(void)loss::record(tape);
+			return tape.size();
+		}();
+		for (auto _ : state)
+		{
+			const auto start = Clock::now();
+			ad::reverse::Tape<double> tape;
+			if constexpr (Reserved)
+				tape.reserve(capacity);
+			auto output = loss::record(tape);
+			benchmark::DoNotOptimize(output);
+			benchmark::ClobberMemory();
+			state.SetIterationTime(std::chrono::duration<double>(Clock::now() - start).count());
+		}
+	}
+
+	template <ad::reverse::Optimization Level>
+	void finalize_camera(benchmark::State& state)
+	{
+		ad::reverse::Tape<double> tape;
+		auto output = loss::record(tape);
+		auto x = loss::inputs();
+		auto check = tape.freeze({output}, Level);
+		if (!(loss::error(loss::reverse(check, x), loss::analytical(x)) < 1.e-10))
+		{
+			state.SkipWithError("Wrong camera program");
+			return;
+		}
+		for (auto _ : state)
+		{
+			const auto start = Clock::now();
+			auto program = tape.freeze({output}, Level);
+			benchmark::DoNotOptimize(program);
+			benchmark::ClobberMemory();
+			state.SetIterationTime(std::chrono::duration<double>(Clock::now() - start).count());
+		}
+	}
+	BENCHMARK(record_camera<false>)->Name("ad/camera/record")->UseManualTime();
+	BENCHMARK(record_camera<true>)->Name("ad/camera/reserved_record")->UseManualTime();
+	BENCHMARK(finalize_camera<ad::reverse::Optimization::none>)->Name("ad/camera/raw_finalize")->UseManualTime();
+	BENCHMARK(finalize_camera<ad::reverse::Optimization::arithmetic>)->Name("ad/camera/finalize")->UseManualTime();
 	enum class Method
 	{
-		analytic,
-		jet,
+		raw_plan,
+		raw_cache,
+		workspace,
 		plan,
-		cache
+		cache,
+		incremental
 	};
 	template <Method Mode>
 	void shared(benchmark::State& state)
 	{
-		auto p = loss::prepare();
-		if constexpr (Mode == Method::cache)
-			p.set_budget(1 << 20);
-		auto x = loss::inputs();
-		auto n = static_cast<std::size_t>(state.range(0));
-		auto compute = [&]()
-		{
-			if constexpr (Mode == Method::analytic)
-				return loss::analytical(x);
-			else if constexpr (Mode == Method::jet)
-				return loss::forward<4>(x);
-			else
-				return loss::reverse(p, x);
-		};
-		auto baseline = compute();
-		auto stats = p.statistics();
-		loss::update(x, n, 0.125);
-		auto next = compute();
-		auto changed = p.statistics();
-		auto error = loss::error(next, loss::analytical(x));
-		loss::update(x, n, -0.125);
-		if (!(error < 1.e-10 && loss::error(baseline, loss::analytical(x)) < 1.e-10))
-		{
-			state.SkipWithError("Wrong camera gradient");
-			return;
-		}
-		double step = 0.125;
-		for (auto _ : state)
-		{
-			step = -step;
-			loss::update(x, n, step);
-			benchmark::DoNotOptimize(x);
-			auto r = compute();
-			benchmark::DoNotOptimize(r);
-		}
-		state.counters["max_err"] = error;
-		state.counters["recomputed"] = static_cast<double>(changed.evaluations - stats.evaluations);
-		state.counters["hits"] = static_cast<double>(changed.hits - stats.hits);
-		state.counters["evicted"] = static_cast<double>(changed.evictions - stats.evictions);
-		state.counters["peak_bytes"] = static_cast<double>(changed.peak_bytes);
+		using ad::reverse::Optimization;
+		constexpr bool raw = Mode == Method::raw_plan || Mode == Method::raw_cache;
+		auto p = loss::prepare(raw ? Optimization::none : Optimization::arithmetic);
+		ad::reverse::Workspace<double> workspace;
+		if constexpr (Mode == Method::cache || Mode == Method::raw_cache || Mode == Method::workspace)
+			p.set_budget(p.cache_bytes());
+		if constexpr (Mode == Method::incremental)
+			p.set_budget(p.cache_bytes(), ad::reverse::CachePolicy::incremental);
+		measure_camera(
+			state,
+			[&](const loss::Inputs& x)
+			{
+				if constexpr (Mode == Method::workspace)
+					return loss::reverse(p, x, workspace);
+				else
+					return loss::reverse(p, x);
+			},
+			&p);
 	}
 	BENCHMARK(camera<false>)->Name("ad/camera/point")->UseRealTime();
 	BENCHMARK(camera<true>)->Name("ad/camera/joint")->UseRealTime();
-	BENCHMARK(shared<Method::analytic>)->Name("ad/camera/direct")->Arg(0)->UseRealTime();
-	BENCHMARK(shared<Method::jet>)->Name("ad/camera/jet4")->Arg(0)->UseRealTime();
+	BENCHMARK(direct<loss::analytical>)->Name("ad/camera/direct")->Arg(0)->UseRealTime();
+	BENCHMARK(direct<loss::forward<4>>)->Name("ad/camera/jet4")->Arg(0)->UseRealTime();
 	BENCHMARK(shared<Method::plan>)->Name("ad/camera/plan")->Arg(0)->Arg(3)->Arg(26)->Arg(256)->Arg(257)->UseRealTime();
 	BENCHMARK(shared<Method::cache>)
 		->Name("ad/camera/cache")
+		->Arg(0)
+		->Arg(3)
+		->Arg(26)
+		->Arg(256)
+		->Arg(257)
+		->UseRealTime();
+	BENCHMARK(direct<loss::forward<1>>)->Name("ad/camera/jet1")->Arg(0)->UseRealTime();
+	BENCHMARK(shared<Method::raw_plan>)
+		->Name("ad/camera/raw_plan")
+		->Arg(0)
+		->Arg(3)
+		->Arg(26)
+		->Arg(256)
+		->Arg(257)
+		->UseRealTime();
+	BENCHMARK(shared<Method::raw_cache>)
+		->Name("ad/camera/raw_cache")
+		->Arg(0)
+		->Arg(3)
+		->Arg(26)
+		->Arg(256)
+		->Arg(257)
+		->UseRealTime();
+	BENCHMARK(cold<ad::reverse::Optimization::none>)->Name("ad/camera/raw_cold")->Arg(0)->UseRealTime();
+	BENCHMARK(cold<ad::reverse::Optimization::arithmetic>)->Name("ad/camera/cold")->Arg(0)->UseRealTime();
+	BENCHMARK(shared<Method::workspace>)
+		->Name("ad/camera/workspace")
+		->Arg(0)
+		->Arg(3)
+		->Arg(26)
+		->Arg(256)
+		->Arg(257)
+		->UseRealTime();
+	BENCHMARK(shared<Method::incremental>)
+		->Name("ad/camera/incremental")
 		->Arg(0)
 		->Arg(3)
 		->Arg(26)

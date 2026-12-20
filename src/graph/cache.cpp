@@ -4,45 +4,82 @@
 
 namespace almond::math::graph
 {
+
+	// A slot can be pinned by this run, a published output, or the LRU.
+	void Execution::discard(std::size_t i)
+	{
+		const auto& entry = cache_[i];
+		if (!entry.bytes && !entry.uses && !entry.published)
+			values_[i].reset();
+	}
+	void Execution::unlink(std::size_t i)
+	{
+		auto& slot = cache_[i];
+		if (slot.older == internal::none)
+			oldest_ = slot.newer;
+		else
+			cache_[slot.older].newer = slot.newer;
+		if (slot.newer == internal::none)
+			newest_ = slot.older;
+		else
+			cache_[slot.newer].older = slot.older;
+		slot.older = slot.newer = internal::none;
+	}
+	void Execution::touch(std::size_t i)
+	{
+		if (newest_ == i)
+			return;
+		auto& slot = cache_[i];
+		if (slot.bytes)
+			unlink(i);
+		slot.older = newest_;
+		if (newest_ != internal::none)
+			cache_[newest_].newer = i;
+		else
+			oldest_ = i;
+		newest_ = i;
+	}
 	void Execution::drop(std::size_t i)
 	{
 		auto& slot = cache_[i];
+		if (!slot.bytes)
+			return;
+		unlink(i);
 		stats_.bytes -= slot.bytes;
-		slot.value.reset();
 		slot.bytes = 0;
+		discard(i);
 	}
 	void Execution::invalidate(std::size_t root)
 	{
-		if (!stats_.bytes)
+		if (!stats_.bytes || cache_[root].invalidated)
 			return;
-		std::vector<bool> visited(cache_.size());
-		std::vector<std::size_t> pending{root};
-		while (!pending.empty())
+		// Keep marks until the next run. Several changed inputs can share descendants.
+		auto start = invalidated_.size();
+		invalidated_.push_back(root);
+		cache_[root].invalidated = true;
+		for (auto k = start; k < invalidated_.size(); ++k)
 		{
-			auto index = pending.back();
-			pending.pop_back();
-			if (visited[index])
-				continue;
-			visited[index] = true;
-			drop(index);
-			for (auto child : plan_.steps()[index].consumers)
-				pending.push_back(child);
+			auto i = invalidated_[k];
+			drop(i);
+			for (auto child : plan_.steps()[i].consumers)
+			{
+				if (cache_[child].invalidated)
+					continue;
+				invalidated_.push_back(child);
+				cache_[child].invalidated = true;
+			}
 		}
 	}
 	void Execution::clear_cache()
 	{
-		for (std::size_t i = 0; i < cache_.size(); ++i)
-			drop(i);
+		while (oldest_ != internal::none)
+			drop(oldest_);
 	}
 	void Execution::trim(std::size_t bytes)
 	{
 		while (stats_.bytes > bytes)
 		{
-			std::size_t oldest = cache_.size();
-			for (std::size_t i = 0; i < cache_.size(); ++i)
-				if (cache_[i].bytes && (oldest == cache_.size() || cache_[i].stamp < cache_[oldest].stamp))
-					oldest = i;
-			drop(oldest);
+			drop(oldest_);
 			++stats_.evictions;
 		}
 	}
@@ -51,16 +88,14 @@ namespace almond::math::graph
 		budget_ = bytes;
 		trim(bytes);
 	}
-	void Execution::save(std::size_t index, const std::any& value)
+	void Execution::save(std::size_t i, const std::any& value)
 	{
-		const auto bytes = plan_.steps()[index].node.measure(value);
+		auto bytes = plan_.steps()[i].node.measure(value);
 		if (!bytes || bytes > budget_)
 			return;
 		trim(budget_ - bytes);
-		auto& slot = cache_[index];
-		slot.value = value;
-		slot.stamp = ++clock_;
-		slot.bytes = bytes;
+		touch(i);
+		cache_[i].bytes = bytes;
 		stats_.bytes += bytes;
 		stats_.peak_bytes = std::max(stats_.bytes, stats_.peak_bytes);
 	}

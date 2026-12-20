@@ -1,20 +1,8 @@
 #pragma once
-
-#include <ranges>
-
-#include "almond/math/calculus/checked.hpp"
-#include "almond/math/graph/execution.hpp"
+#include "almond/math/calculus/reverse/schedule.hpp"
 
 namespace almond::math::calculus::reverse
 {
-	template <typename T>
-	struct Local
-	{
-		T value{};
-		std::array<T, 2> partial{};
-		std::optional<DerivativeError> issue{};
-		bool stopped{};
-	};
 	struct Failure
 	{
 		DerivativeError reason;
@@ -32,81 +20,130 @@ namespace almond::math::calculus::reverse
 	template <typename T>
 	class Tape;
 
+	/// Reusable scratch for one concurrent pullback. Contents are reset for every seed.
+	template <typename T>
+	class Workspace
+	{
+		template <typename>
+		friend class Snapshot;
+		std::vector<unsigned char> active_;
+		std::vector<T> adjoint_;
+	};
+
 	template <typename T>
 	class Snapshot
 	{
 	public:
 		[[nodiscard]] auto values() const -> std::span<const T>
 		{
+			if (data_->outputs.size() == 1)
+				return {&(*local_)[data_->outputs.front()].value, 1};
 			return values_;
 		}
 		[[nodiscard]] auto payload_bytes() const -> std::size_t
 		{
-			return local_.size() * sizeof(Local<T>) + values_.size() * sizeof(T);
+			return local_->size() * sizeof(Local<T>) + values_.size() * sizeof(T);
+		}
+		[[nodiscard]] auto pullback_into(std::span<const T> seed, std::span<T> result, Workspace<T>& workspace,
+		                                 const Selection& selection = {}) const -> std::expected<std::size_t, Failure>
+		{
+			const auto& d = *data_;
+			if (seed.size() != d.outputs.size())
+				return std::unexpected(Failure{DerivativeError::invalid_value, {}, "seed"});
+			const auto& local = *local_;
+			const bool subset = !selection.blocks.empty();
+			auto n = subset ? selection.blocks.size() : d.fanout.size();
+			if (result.size() != n)
+				return std::unexpected(Failure{DerivativeError::invalid_value, {}, "components"});
+			auto& active = workspace.active_;
+			if (subset)
+			{
+				active.assign(local.size(), 0);
+				for (auto b : selection.blocks)
+				{
+					if (b.first != 0 || b.count.value_or(1) != 1 || b.argument >= d.fanout.size() || active[b.argument])
+						return std::unexpected(Failure{DerivativeError::invalid_value, {}, "wrt"});
+					active[b.argument] = 1;
+				}
+				for (auto& op : d.forward)
+					active[op.result] = op.code != internal::Code::stop && (active[op.left] || active[op.right]);
+			}
+			// Small pullbacks need at most one cache line of scratch, even with a temporary workspace.
+			std::array<T, 64 / sizeof(T)> small;
+			std::span<T> adjoint;
+			if (local.size() <= small.size())
+			{
+				adjoint = std::span{small}.first(local.size());
+				std::ranges::fill(adjoint, T{});
+			}
+			else
+			{
+				workspace.adjoint_.assign(local.size(), T{});
+				adjoint = workspace.adjoint_;
+			}
+			for (std::size_t k = 0; k < seed.size(); ++k)
+			{
+				if (!std::isfinite(seed[k]))
+					return std::unexpected(Failure{DerivativeError::non_finite, d.node(d.outputs[k]), "seed"});
+				adjoint[d.outputs[k]] += seed[k];
+			}
+			auto failure = [&](std::size_t i, DerivativeError reason)
+			{
+				return std::unexpected(Failure{reason, d.node(i), d.name(i)});
+			};
+			auto sweep = [&]<bool Subset>() -> std::expected<std::size_t, Failure>
+			{
+				std::size_t operations = 0;
+				for (const auto& op : d.backward)
+				{
+					auto i = op.result;
+					if (Subset && !active[i])
+						continue;
+					auto& rule = local[i];
+					auto weight = adjoint[i];
+					if (rule.issue || !std::isfinite(weight))
+						return failure(i, rule.issue.value_or(DerivativeError::non_finite));
+					++operations;
+					if (op.left != graph::internal::none && (!Subset || active[op.left]))
+						adjoint[op.left] += weight * rule.partial[0];
+					if (op.right != graph::internal::none && (!Subset || active[op.right]))
+						adjoint[op.right] += weight * rule.partial[1];
+				}
+				auto selected = [&](std::size_t k)
+				{
+					return Subset ? selection.blocks[k].argument : k;
+				};
+				// Leave caller storage untouched on failure, even when a late input overflows.
+				for (std::size_t k = 0; k < n; ++k)
+				{
+					auto i = selected(k);
+					if (!std::isfinite(adjoint[i]))
+						return failure(i, DerivativeError::non_finite);
+				}
+				if constexpr (Subset)
+					for (std::size_t k = 0; k < n; ++k)
+						result[k] = adjoint[selected(k)];
+				else
+					std::copy_n(adjoint.begin(), n, result.begin());
+				return operations;
+			};
+			return subset ? sweep.template operator()<true>() : sweep.template operator()<false>();
+		}
+		[[nodiscard]] auto gradient_into(std::span<T> result, Workspace<T>& workspace,
+		                                 const Selection& selection = {}) const -> std::expected<std::size_t, Failure>
+		{
+			return pullback_into(std::array{T{1}}, result, workspace, selection);
 		}
 		[[nodiscard]] auto pullback(std::span<const T> seed, const Selection& selection = {}) const
 			-> std::expected<Pullback<T>, Failure>
 		{
-			const auto& d = *data_;
-			if (seed.size() != values_.size())
-				return std::unexpected(Failure{DerivativeError::invalid_value, {}, "seed"});
-			std::vector<bool> active(local_.size()), needed(local_.size());
-			std::vector<std::size_t> selected;
-			auto choose = [&](std::size_t i)
-			{
-				if (i >= d.inputs.size() || active[d.inputs[i].index])
-					return false;
-				selected.push_back(d.inputs[i].index);
-				active[selected.back()] = true;
-				return true;
-			};
-			if (selection.blocks.empty())
-			{
-				for (std::size_t i = 0; i < d.inputs.size(); ++i)
-					choose(i);
-			}
-			else
-				for (auto b : selection.blocks)
-					if (b.first != 0 || b.count.value_or(1) != 1 || !choose(b.argument))
-						return std::unexpected(Failure{DerivativeError::invalid_value, {}, "wrt"});
-			const auto steps = d.plan.steps();
-			for (auto i : d.order)
-				if (!local_[i].stopped)
-					for (auto j : steps[i].operands)
-						if (active[j])
-							active[i] = true;
-			std::vector<T> adjoint(local_.size());
-			for (std::size_t k = 0; k < seed.size(); ++k)
-			{
-				auto i = d.outputs[k].index;
-				if (!std::isfinite(seed[k]))
-					return std::unexpected(Failure{DerivativeError::non_finite, d.outputs[k], "seed"});
-				adjoint[i] += seed[k];
-				needed[i] = true;
-			}
+			Workspace<T> workspace;
 			Pullback<T> result;
-			for (auto i : d.order | std::views::reverse)
-			{
-				if (!active[i] || !needed[i])
-					continue;
-				auto& local = local_[i];
-				if (local.issue || !std::isfinite(adjoint[i]))
-					return std::unexpected(Failure{local.issue.value_or(DerivativeError::non_finite),
-					                               d.plan.identity().id(i), steps[i].node.name});
-				const auto& args = steps[i].operands;
-				if (!args.empty())
-					++result.operations;
-				for (std::size_t k = 0; k < args.size(); ++k)
-				{
-					auto j = args[k];
-					if (!active[j])
-						continue;
-					needed[j] = true;
-					adjoint[j] += adjoint[i] * local.partial[k];
-				}
-			}
-			for (auto i : selected)
-				result.components.push_back(adjoint[i]);
+			result.components.resize(selection.blocks.empty() ? data_->fanout.size() : selection.blocks.size());
+			auto count = pullback_into(seed, result.components, workspace, selection);
+			if (!count)
+				return std::unexpected(count.error());
+			result.operations = *count;
 			return result;
 		}
 		[[nodiscard]] auto gradient(const Selection& selection = {}) const
@@ -117,95 +154,177 @@ namespace almond::math::calculus::reverse
 			-> std::expected<std::vector<std::vector<T>>, Failure>
 		{
 			std::vector<std::vector<T>> rows;
-			std::vector<T> seed(values_.size());
+			Workspace<T> workspace;
+			rows.reserve(data_->outputs.size());
+			std::vector<T> seed(data_->outputs.size());
 			for (auto& weight : seed)
 			{
 				weight = T{1};
-				auto row = pullback(seed, selection);
+				auto& values =
+					rows.emplace_back(selection.blocks.empty() ? data_->fanout.size() : selection.blocks.size());
+				auto row = pullback_into(seed, values, workspace, selection);
 				if (!row)
 					return std::unexpected(row.error());
-				rows.push_back(std::move(row->components));
 				weight = T{};
 			}
 			return rows;
 		}
 
 	private:
-		struct Data
-		{
-			graph::Plan plan;
-			std::vector<graph::NodeId> inputs, outputs, retain;
-			std::vector<std::size_t> order;
-		};
+		using Data = internal::Schedule<T>;
+		using Storage = std::vector<Local<T>>;
 		friend class Program<T>;
-		explicit Snapshot(std::shared_ptr<const Data> data) : data_(std::move(data)), local_(data_->plan.steps().size())
-		{}
+		Snapshot(std::shared_ptr<const Data> data, std::shared_ptr<const Storage> local)
+			: data_(std::move(data)), local_(std::move(local))
+		{
+			if (data_->outputs.size() == 1)
+				return;
+			values_.reserve(data_->outputs.size());
+			for (auto id : data_->outputs)
+				values_.push_back((*local_)[id].value);
+		}
 		std::shared_ptr<const Data> data_;
-		std::vector<Local<T>> local_;
+		std::shared_ptr<const Storage> local_;
 		std::vector<T> values_;
+	};
+
+	enum class CachePolicy
+	{
+		adaptive,
+		incremental
 	};
 
 	template <typename T>
 	class Program
 	{
-		using Data = typename Snapshot<T>::Data;
-
+		using Data = internal::Schedule<T>;
+		using Storage = typename Snapshot<T>::Storage;
 		friend class Tape<T>;
-		Program(graph::Plan plan, std::vector<graph::NodeId> inputs, std::vector<graph::NodeId> outputs)
-			: execution_(plan)
-		{
-			if (outputs.empty())
-				throw std::invalid_argument("No outputs");
-			auto order = plan.required(outputs).value();
-			std::vector<graph::NodeId> retain;
-			for (auto i : order)
-				retain.push_back(plan.identity().id(i));
-			data_ = std::make_shared<const Data>(
-				Data{std::move(plan), std::move(inputs), std::move(outputs), std::move(retain), std::move(order)});
-			bound_.resize(data_->inputs.size());
-		}
+		Program(const internal::Recording<T>& recording, std::vector<std::size_t> outputs, Optimization optimization)
+			: data_(std::make_shared<const Data>(recording, std::move(outputs), optimization)),
+			  dirty_(data_->original.size())
+		{}
 
 	public:
-		void set_budget(std::size_t bytes)
+		[[nodiscard]] auto optimization_report() const noexcept -> OptimizationReport
 		{
-			execution_.set_budget(bytes);
+			return data_->report;
+		}
+		[[nodiscard]] auto cache_bytes() const noexcept -> std::size_t
+		{
+			return dirty_.size() * sizeof(Local<T>);
+		}
+		/// A reusable linearization is an indivisible cache entry.
+		void set_budget(std::size_t bytes, CachePolicy policy = CachePolicy::adaptive)
+		{
+			policy_ = policy;
+			enabled_ = bytes >= cache_bytes();
+			if (!enabled_ && cached_)
+			{
+				++stats_.evictions;
+				clear_cache();
+			}
+		}
+		void clear_cache()
+		{
+			cached_.reset();
+			stats_.bytes = 0;
 		}
 		[[nodiscard]] auto statistics() const
 		{
-			return execution_.statistics();
+			return stats_;
 		}
 		[[nodiscard]] auto linearize(std::span<const T> point) -> std::expected<Snapshot<T>, Failure>
 		{
-			if (point.size() != bound_.size())
+			const auto& d = *data_;
+			if (point.size() != d.fanout.size())
 				return std::unexpected(Failure{DerivativeError::invalid_value, {}, "at"});
+			std::size_t cost = 0, changes = 0;
+			const bool warm = bool(cached_);
 			for (std::size_t k = 0; k < point.size(); ++k)
 			{
-				auto id = data_->inputs[k];
 				if (!std::isfinite(point[k]))
-					return std::unexpected(Failure{DerivativeError::invalid_value, id, "input"});
-				const auto& previous = bound_[k];
-				if (previous && *previous == point[k] && std::signbit(*previous) == std::signbit(point[k]))
-					continue;
-				execution_.set(graph::Port<Local<T>>{id}, Local<T>{point[k]}).value();
-				bound_[k] = point[k];
+					return std::unexpected(Failure{DerivativeError::invalid_value, d.node(k), "input"});
+				if (warm)
+				{
+					auto x = (*cached_)[k].value;
+					const bool changed = x != point[k] || std::signbit(x) != std::signbit(point[k]);
+					dirty_[k] = changed;
+					if (changed)
+					{
+						++changes;
+						cost += d.fanout[k];
+					}
+				}
 			}
-			if (auto ok = execution_.run(data_->retain); !ok)
+			if (warm && !changes)
 			{
-				auto id = ok.error().node;
-				return std::unexpected(
-					Failure{DerivativeError::invalid_value, id, data_->plan.steps()[id.index].node.name});
+				stats_.hits += d.forward.size();
+				return Snapshot<T>{data_, cached_};
 			}
-			Snapshot<T> result{data_};
-			for (auto id : data_->retain)
-				result.local_[id.index] = execution_.read(graph::Port<Local<T>>{id}).value();
-			for (auto id : data_->outputs)
-				result.values_.push_back(result.local_[id.index].value);
-			return result;
+			// Weight changes by their direct uses. A few shared parameters can affect the entire plan.
+			const bool incremental = warm && (policy_ == CachePolicy::incremental || cost < d.input_edges - cost);
+			if (warm && !incremental)
+				++stats_.bypasses;
+			// Never overwrite an externally held snapshot. Remove the candidate from the cache
+			// before evaluation so an exception or domain error cannot publish a partial update.
+			auto storage = std::move(cached_);
+			stats_.bytes = 0;
+			if (!storage || storage.use_count() != 1)
+			{
+				if (incremental)
+					storage = std::make_shared<Storage>(*storage);
+				else
+					storage = std::make_shared<Storage>(dirty_.size());
+			}
+			auto& local = *storage;
+			for (auto [index, value] : d.constants)
+				local[index].value = value;
+			for (std::size_t i = 0; i < point.size(); ++i)
+				local[i].value = point[i];
+			auto execute = [&]<bool Incremental>() -> std::expected<void, Failure>
+			{
+				for (const auto& op : d.forward)
+				{
+					if constexpr (Incremental)
+					{
+						dirty_[op.result] = dirty_[op.left] | dirty_[op.right];
+						if (!dirty_[op.result])
+						{
+							++stats_.hits;
+							continue;
+						}
+					}
+					++stats_.evaluations;
+					auto& out = local[op.result];
+					out =
+						internal::Rule<T>::evaluate(op.code, op.function, local[op.left].value, local[op.right].value);
+					if (!std::isfinite(out.value))
+					{
+						auto id = d.node(op.result);
+						return std::unexpected(Failure{DerivativeError::invalid_value, id, d.name(op.result)});
+					}
+				}
+				return {};
+			};
+			auto result = incremental ? execute.template operator()<true>() : execute.template operator()<false>();
+			if (!result)
+				return std::unexpected(result.error());
+			if (enabled_)
+			{
+				cached_ = storage;
+				stats_.bytes = cache_bytes();
+				stats_.peak_bytes = std::max(stats_.peak_bytes, stats_.bytes);
+			}
+			return Snapshot<T>{data_, std::move(storage)};
 		}
 
 	private:
-		graph::Execution execution_;
 		std::shared_ptr<const Data> data_;
-		std::vector<std::optional<T>> bound_;
+		std::vector<unsigned char> dirty_;
+		std::shared_ptr<Storage> cached_;
+		graph::Statistics stats_;
+		CachePolicy policy_ = CachePolicy::adaptive;
+		bool enabled_{};
 	};
 } // namespace almond::math::calculus::reverse

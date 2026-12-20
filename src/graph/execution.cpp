@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <ranges>
 
 #include "almond/math/graph/execution.hpp"
@@ -12,7 +13,10 @@ namespace almond::math::graph
 	void Execution::release()
 	{
 		for (auto index : retained_)
-			values_[index].reset();
+		{
+			cache_[index].published = false;
+			discard(index);
+		}
 		retained_.clear();
 	}
 
@@ -37,72 +41,101 @@ namespace almond::math::graph
 		for (std::size_t i = 0; i < bindings_.size(); ++i)
 			if (bindings_[i].borrowed && !bindings_[i].version)
 				invalidate(i);
-		const auto selected = plan_.required(outputs);
-		if (!selected)
-			return std::unexpected(selected.error());
-		const auto steps = plan_.steps();
-		std::vector<std::size_t> uses(steps.size());
-		for (auto output : outputs)
-			++uses[output.index];
-		// Snapshot cache hits before inserting values that could evict them.
-		std::vector<std::any> work(steps.size());
-		for (auto index : *selected | std::views::reverse)
+		for (auto i : invalidated_)
+			cache_[i].invalidated = false;
+		invalidated_.clear();
+		if (!std::ranges::equal(outputs, request_))
 		{
-			if (uses[index] == 0)
-				continue;
-			auto& slot = cache_[index];
-			if (slot.value.has_value())
+			auto selected = plan_.required(outputs);
+			if (!selected)
+				return std::unexpected(selected.error());
+			request_.assign(outputs.begin(), outputs.end());
+			selected_ = std::move(*selected);
+		}
+		auto rollback = [&]
+		{
+			for (auto i : selected_)
 			{
-				work[index] = slot.value;
+				cache_[i].uses = 0;
+				discard(i);
+			}
+		};
+		try
+		{
+			auto result = execute(outputs);
+			if (!result)
+				rollback();
+			return result;
+		}
+		catch (...)
+		{
+			rollback();
+			throw;
+		}
+	}
+	auto Execution::execute(std::span<const NodeId> outputs) -> std::expected<void, Failure>
+	{
+		auto steps = plan_.steps();
+		retained_.reserve(outputs.size());
+		for (auto output : outputs)
+			++cache_[output.index].uses;
+		// Pin every required cache hit until its last consumer, even across eviction.
+		for (auto i : selected_ | std::views::reverse)
+		{
+			const auto& entry = cache_[i];
+			if (!entry.uses)
+				continue;
+			if (entry.bytes)
+			{
 				++stats_.hits;
-				slot.stamp = ++clock_;
+				touch(i);
 				continue;
 			}
-			for (auto operand : steps[index].operands)
-				++uses[operand];
+			for (auto operand : steps[i].operands)
+				++cache_[operand].uses;
 		}
-
-		// Keep intermediate slots private until the complete request succeeds.
-		std::vector<const std::any*> args;
-		for (auto index : *selected)
+		for (auto i : selected_)
 		{
-			const auto& [node, operands, consumers] = steps[index];
-			const auto id = plan_.identity().id(index);
-			auto& entry = cache_[index];
-			if (uses[index] == 0 || work[index].has_value())
+			auto& slot = cache_[i];
+			if (!slot.uses || values_[i].has_value())
 				continue;
+			const auto& step = steps[i];
+			const auto& node = step.node;
+			auto id = plan_.identity().id(i);
 			if (node.kind == Kind::constant)
-				work[index] = node.constant;
+				values_[i] = node.constant;
 			else if (node.kind == Kind::input)
 			{
-				if (!inputs_[index].has_value())
+				if (!inputs_[i].has_value())
 					return std::unexpected(Failure{Error::unbound, id});
-				work[index] = inputs_[index];
+				values_[i] = inputs_[i];
 			}
 			else
 			{
-				args.clear();
-				for (auto operand : operands)
-					args.push_back(&work[operand]);
+				args_.clear();
+				for (auto operand : step.operands)
+					args_.push_back(&values_[operand]);
 				++stats_.evaluations;
-				++entry.evaluations;
-				auto result = node.evaluate(args);
+				++slot.evaluations;
+				auto result = node.evaluate(args_);
 				if (!result)
 					return std::unexpected(Failure{result.error(), id});
-				work[index] = std::move(*result);
+				values_[i] = std::move(*result);
 				if (budget_)
-					save(index, work[index]);
+					save(i, values_[i]);
 			}
-			for (auto operand : operands)
-				if (--uses[operand] == 0)
-					work[operand].reset();
+			for (auto operand : step.operands)
+				if (--cache_[operand].uses == 0)
+					discard(operand);
 		}
 		for (auto output : outputs)
 		{
-			if (!work[output.index].has_value())
-				continue;
-			values_[output.index] = std::move(work[output.index]);
-			retained_.push_back(output.index);
+			auto& slot = cache_[output.index];
+			if (--slot.uses == 0)
+			{
+				slot.published = true;
+				retained_.push_back(output.index);
+			}
 		}
 		return {};
 	}

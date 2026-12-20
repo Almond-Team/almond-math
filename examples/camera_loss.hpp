@@ -70,15 +70,16 @@ namespace almond::math::examples::camera_loss
 			input = tape.input();
 		return total(x);
 	}
-	inline auto prepare()
+	inline auto prepare(calculus::reverse::Optimization optimization = calculus::reverse::Optimization::arithmetic)
 	{
 		calculus::reverse::Tape<double> tape;
-		return tape.freeze({record(tape)});
+		return tape.freeze({record(tape)}, optimization);
 	}
 	struct Result
 	{
 		double value{};
 		Inputs gradient{};
+		std::size_t backward{};
 	};
 	inline auto analytical(const Inputs& x)
 	{
@@ -128,11 +129,20 @@ namespace almond::math::examples::camera_loss
 		}
 		return result;
 	}
+	inline auto reverse(calculus::reverse::Program<double>& plan, const Inputs& x,
+	                    calculus::reverse::Workspace<double>& workspace)
+	{
+		auto s = plan.linearize(x).value();
+		Result result{s.values()[0]};
+		result.backward = s.gradient_into(result.gradient, workspace).value();
+		return result;
+	}
 	inline auto reverse(calculus::reverse::Program<double>& plan, const Inputs& x)
 	{
 		auto s = plan.linearize(x).value();
 		auto g = s.gradient().value();
 		Result result{s.values()[0]};
+		result.backward = g.operations;
 		std::ranges::copy(g.components, result.gradient.begin());
 		return result;
 	}
