@@ -13,20 +13,20 @@
 
 namespace almond::math::linalg
 {
-	template <detail::SupportedCoefficient T, std::size_t Dimension, typename Tag = void>
+	template <detail::ValueCoefficient T, std::size_t Dimension, typename Tag = void>
 	using Vec = Element<VectorSpace<Dimension, Tag>, T>;
 
-	template <detail::SupportedCoefficient T = float, typename Tag = void>
+	template <detail::ValueCoefficient T = float, typename Tag = void>
 	using Vec2 = Vec<T, 2, Tag>;
 
-	template <detail::SupportedCoefficient T = float, typename Tag = void>
+	template <detail::ValueCoefficient T = float, typename Tag = void>
 	using Vec3 = Vec<T, 3, Tag>;
 
-	template <detail::SupportedCoefficient T = float, typename Tag = void>
+	template <detail::ValueCoefficient T = float, typename Tag = void>
 	using Vec4 = Vec<T, 4, Tag>;
 
 	/// Constructs the ordered coefficients of a vector.
-	template <detail::SupportedCoefficient T, typename Tag = void, typename... Components>
+	template <detail::ValueCoefficient T, typename Tag = void, typename... Components>
 	requires((std::same_as<T, Components> && ...))
 	[[nodiscard]] constexpr auto make_vec(T first, Components... rest) noexcept -> Vec<T, 1 + sizeof...(rest), Tag>
 	{

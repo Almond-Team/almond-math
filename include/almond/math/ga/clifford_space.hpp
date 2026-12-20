@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <limits>
 
+#include "almond/math/core/algebra_traits.hpp"
 #include "almond/math/core/shape.hpp"
 #include "almond/math/core/space.hpp"
 
@@ -36,9 +37,6 @@ namespace almond::math::ga
 
 namespace almond::math
 {
-	/// Specializations describe the algebra associated with a space.
-	template <typename Algebra>
-	struct algebra_traits;
 
 	namespace detail
 	{

@@ -1,0 +1,45 @@
+#pragma once
+
+#include <memory>
+
+#include "almond/math/graph/node_builder.hpp"
+#include "almond/math/graph/relation_builder.hpp"
+
+namespace almond::math::graph
+{
+	struct Step
+	{
+		Node node;
+		std::vector<std::size_t> operands, consumers;
+	};
+	class Plan
+	{
+	public:
+		[[nodiscard]] auto identity() const noexcept -> Identity
+		{
+			return data_->identity;
+		}
+		[[nodiscard]] auto steps() const noexcept -> std::span<const Step>
+		{
+			return data_->steps;
+		}
+		[[nodiscard]] auto order() const noexcept -> std::span<const std::size_t>
+		{
+			return data_->order;
+		}
+		[[nodiscard]] auto required(std::span<const NodeId> outputs) const
+			-> std::expected<std::vector<std::size_t>, Failure>;
+
+	private:
+		struct Data
+		{
+			Identity identity;
+			std::vector<Step> steps;
+			std::vector<std::size_t> order;
+		};
+		explicit Plan(std::shared_ptr<const Data> data) : data_{std::move(data)} {}
+		std::shared_ptr<const Data> data_;
+		friend auto finalize(const NodeBuilder&, const RelationBuilder&) -> std::expected<Plan, Failure>;
+	};
+	[[nodiscard]] auto finalize(const NodeBuilder& nodes, const RelationBuilder& edges) -> std::expected<Plan, Failure>;
+} // namespace almond::math::graph

@@ -34,6 +34,7 @@ namespace gpu_tests
 	void linalg_cases(Suite& suite);
 	void transforms_cases(Suite& suite);
 	void camera_cases(Suite& suite);
+	void camera_diff_cases(Suite& suite);
 	void packing_cases(Suite& suite);
 	void color_cases(Suite& suite);
 	void geometry_cases(Suite& suite);

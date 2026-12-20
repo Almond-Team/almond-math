@@ -81,6 +81,7 @@ auto main(int argc, char** argv) -> int
 		linalg_cases(suite);
 		transforms_cases(suite);
 		camera_cases(suite);
+		camera_diff_cases(suite);
 		packing_cases(suite);
 		color_cases(suite);
 		geometry_cases(suite);

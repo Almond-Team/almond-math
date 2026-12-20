@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <cstddef>
 
 #include "almond/math/core/coefficient_traits.hpp"
@@ -14,6 +15,14 @@ namespace almond::math::ga
 		concept CliffordAlgebra = requires {
 			typename algebra_traits<Algebra>::base_space;
 			typename algebra_traits<Algebra>::metric_type;
+			{
+				algebra_traits<Algebra>::vector_mask(0)
+			} -> std::same_as<std::size_t>;
+			{
+				algebra_traits<Algebra>::blade_grade(0)
+			} -> std::same_as<std::size_t>;
+			requires algebra_traits<Algebra>::vector_dimension == algebra_traits<Algebra>::metric_type::entries.size();
+			requires algebra_traits<Algebra>::blade_count == space_traits<Algebra>::dimension;
 		};
 	} // namespace detail
 

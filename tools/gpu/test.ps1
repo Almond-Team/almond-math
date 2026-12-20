@@ -82,7 +82,7 @@ $sections=[ordered]@{
     numeric=@('numeric','shapes')
     linalg=@('linalg','matrix')
     transforms=@('transforms')
-    camera=@('camera')
+    camera=@('camera','camera_diff')
     color=@('color')
     packing=@('packing','half')
     geometry=@('geometry')
@@ -116,6 +116,17 @@ foreach($section in $sections.Keys) {
     $coverage[$section]=@{missing=$missing; complete=(!$rc -and !$missing.Count -and $status -eq 'hardware')}
     if ($status -eq 'hardware' -and $missing.Count) { $status='incomplete' }
 }
+$diff=$null
+$diffError=$null
+if ($status -eq 'hardware') {
+    try {
+        $diff=& "$PSScriptRoot/check-camera-diff.ps1" -Lines $lines -Programs $shaders -Package $Package
+    } catch {
+        $diffError=$_.Exception.Message
+        $status='incomplete'
+        $coverage.camera.complete=$false
+    }
+}
 $measures=@($lines -match '^measure\s')
 if ($Measure -and !$rc -and $device -and $measures.Count -eq 8 -and $lines[-1] -eq "completed`tmeasurements") {
     $status='measurements'
@@ -136,6 +147,7 @@ if ($MeasureXYZ -and !$rc -and $offlinePassed) {
     }
 }
 $report=[ordered]@{
+    cameraDifferentiation=$diff; cameraDifferentiationError=$diffError
     xyz=@($lines -match '^xyz\s'); xyzError=$xyzError
     coverage=$coverage; timestampsDisabled=[bool]$NoTimestamps; measurements=$measures
     fp=$fp; observations=@($lines -match '^(fp32-|max-estimate-error)')
@@ -154,4 +166,4 @@ $report=[ordered]@{
 }
 $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$base.json"
 Write-Host "$status $($report.cases) cases $base.json"
-if ($rc -or $status -eq 'incomplete') { throw "$status $xyzError $errors $($report.failures)" }
+if ($rc -or $status -eq 'incomplete') { throw "$status $diffError $xyzError $errors $($report.failures)" }

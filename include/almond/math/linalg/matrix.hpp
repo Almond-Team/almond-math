@@ -38,19 +38,19 @@ namespace almond::math::detail
 namespace almond::math::linalg
 {
 	/// The first dimension is the number of rows, independently of storage order.
-	template <std::size_t Rows, std::size_t Columns, detail::SupportedCoefficient T = float>
+	template <std::size_t Rows, std::size_t Columns, detail::ValueCoefficient T = float>
 	using Mat = LinearMap<VectorSpace<Columns>, VectorSpace<Rows>, T>;
 
-	template <detail::SupportedCoefficient T = float>
+	template <detail::ValueCoefficient T = float>
 	using Mat2 = Mat<2, 2, T>;
 
-	template <detail::SupportedCoefficient T = float>
+	template <detail::ValueCoefficient T = float>
 	using Mat3 = Mat<3, 3, T>;
 
-	template <detail::SupportedCoefficient T = float>
+	template <detail::ValueCoefficient T = float>
 	using Mat4 = Mat<4, 4, T>;
 
-	template <typename From, typename To, detail::SupportedCoefficient T>
+	template <typename From, typename To, detail::ValueCoefficient T>
 	[[nodiscard]] constexpr auto transpose(const LinearMap<From, To, T>& matrix) noexcept -> LinearMap<To, From, T>
 	{
 		LinearMap<To, From, T> result;

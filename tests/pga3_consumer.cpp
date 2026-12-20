@@ -116,7 +116,14 @@ auto almond::math::tests::pga3_consumer() -> bool
 	{
 		return false;
 	}
-	const auto output = apply(*motor, *source)
+	const linalg::Quat<float> q = translation.rotation.raw();
+	const numbers::DualQuat<float> raw{q, linalg::Quat<float>{0.f, axis} * q * 0.5f};
+	const auto checked = ga::pga3::try_motor<void>(raw);
+	if (!checked || ga::pga3::to_dual_quat(*motor) != raw)
+	{
+		return false;
+	}
+	const auto output = apply(*checked, *source)
 	                        .and_then(
 								[](auto value)
 								{

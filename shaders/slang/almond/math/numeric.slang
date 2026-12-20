@@ -6,6 +6,7 @@ namespace almond
     public bool isNan(float x) { return (asuint(x) & 0x7fffffffu) > 0x7f800000u; }
     public bool isInf(float x) { return (asuint(x) & 0x7fffffffu) == 0x7f800000u; }
     public bool isSubnormal(float x) { uint u = asuint(x) & 0x7fffffffu; return u != 0 && u < 0x800000u; }
+    [Differentiable]
     public float square(float x) { return x * x; }
     public float selectBits(bool condition, float a, float b)
     {

@@ -121,7 +121,7 @@ namespace almond::math
 		}
 
 		template <typename Function, typename First, typename... Rest>
-		requires CompatibleCoefficients<First, Rest...>
+		requires SameCoefficientOperands<First, Rest...> && ValueCoefficient<coefficient_type_t<First>>
 		[[nodiscard]] constexpr auto transform_coefficients(Function function, const First& first,
 		                                                    const Rest&... rest) noexcept
 		{
@@ -143,12 +143,17 @@ namespace almond::math
 			}
 		}
 
-		template <auto Function>
+		template <typename T>
+		concept SmoothCoefficient =
+			SupportedCoefficient<T> || (ValueCoefficient<T> && requires { requires coefficient_traits<T>::smooth; });
+		template <auto Function, bool Smooth = false>
 		struct CoefficientOperation
 		{
 			template <typename First, typename... Rest>
-			requires CompatibleCoefficients<First, Rest...> &&
-			         std::invocable<decltype(Function), coefficient_type_t<First>, coefficient_type_t<Rest>...>
+			requires(CompatibleCoefficients<First, Rest...> ||
+			         (Smooth && SmoothCoefficient<coefficient_type_t<First>> &&
+			          SameCoefficientOperands<First, Rest...>)) &&
+			        std::invocable<decltype(Function), coefficient_type_t<First>, coefficient_type_t<Rest>...>
 			[[nodiscard]] constexpr auto operator()(const First& first, const Rest&... rest) const noexcept
 			{
 				return transform_coefficients(Function, first, rest...);
@@ -157,71 +162,71 @@ namespace almond::math
 	} // namespace detail
 
 	/// Adds the corresponding coefficients of two values in the same space.
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, AdditiveCoefficient T>
 	[[nodiscard]] constexpr auto operator+(const Element<Space, T>& lhs, const Element<Space, T>& rhs) noexcept
 		-> Element<Space, T>
 	{
 		return detail::transform_coefficients(std::plus<>{}, lhs, rhs);
 	}
 
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, SubtractableCoefficient T>
 	[[nodiscard]] constexpr auto operator-(const Element<Space, T>& lhs, const Element<Space, T>& rhs) noexcept
 		-> Element<Space, T>
 	{
 		return detail::transform_coefficients(std::minus<>{}, lhs, rhs);
 	}
 
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, NegatableCoefficient T>
 	[[nodiscard]] constexpr auto operator-(const Element<Space, T>& value) noexcept -> Element<Space, T>
 	{
 		return detail::transform_coefficients(std::negate<>{}, value);
 	}
 
 	/// Multiplies each coefficient by a scalar of the same type.
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, MultiplicativeCoefficient T>
 	[[nodiscard]] constexpr auto scale(const Element<Space, T>& value, std::same_as<T> auto factor) noexcept
 		-> Element<Space, T>
 	{
 		return detail::transform_coefficients(std::multiplies<>{}, value, factor);
 	}
 
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, MultiplicativeCoefficient T>
 	[[nodiscard]] constexpr auto operator*(const Element<Space, T>& value, std::same_as<T> auto factor) noexcept
 	{
 		return scale(value, factor);
 	}
 
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, MultiplicativeCoefficient T>
 	[[nodiscard]] constexpr auto operator*(std::same_as<T> auto factor, const Element<Space, T>& value) noexcept
 	{
-		return scale(value, factor);
+		return detail::transform_coefficients(std::multiplies<>{}, factor, value);
 	}
 
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, DivisibleCoefficient T>
 	[[nodiscard]] constexpr auto operator/(const Element<Space, T>& value, std::same_as<T> auto divisor) noexcept
 	{
 		return detail::transform_coefficients(std::divides<>{}, value, divisor);
 	}
 
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, AdditiveCoefficient T>
 	constexpr auto operator+=(Element<Space, T>& lhs, const Element<Space, T>& rhs) noexcept -> Element<Space, T>&
 	{
 		return lhs = lhs + rhs;
 	}
 
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, SubtractableCoefficient T>
 	constexpr auto operator-=(Element<Space, T>& lhs, const Element<Space, T>& rhs) noexcept -> Element<Space, T>&
 	{
 		return lhs = lhs - rhs;
 	}
 
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, MultiplicativeCoefficient T>
 	constexpr auto operator*=(Element<Space, T>& value, std::same_as<T> auto factor) noexcept -> Element<Space, T>&
 	{
 		return value = value * factor;
 	}
 
-	template <typename Space, detail::SupportedCoefficient T>
+	template <typename Space, DivisibleCoefficient T>
 	constexpr auto operator/=(Element<Space, T>& value, std::same_as<T> auto divisor) noexcept -> Element<Space, T>&
 	{
 		return value = value / divisor;

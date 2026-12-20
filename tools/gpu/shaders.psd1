@@ -1,6 +1,6 @@
 @{
     Api = '1.0'
-    Modules = @('types','numeric','coefficients','linalg','transforms','camera','color','packing','geometry','sampling','ga/ega3','ga/pga3','ga/cga3')
+    Modules = @('types','numeric','differentiation','coefficients','linalg','transforms','camera','color','packing','geometry','sampling','ga/ega3','ga/pga3','ga/cga3')
     Variants = @('precise-column','precise-row','fast-column')
     Programs = @(
         @{ Name='vertex'; File='examples/shaders/consumer.slang'; Stage='vertex'; Entry='vertexMain' }
@@ -13,6 +13,7 @@
         @{ Name='shapes'; File='tests/gpu/shaders/shapes.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='linalg'; File='tests/gpu/shaders/linalg.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='transforms'; File='tests/gpu/shaders/transforms.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='camera_diff'; File='tests/gpu/shaders/camera_diff.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='camera'; File='tests/gpu/shaders/camera.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='packing'; File='tests/gpu/shaders/packing.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='half'; File='tests/gpu/shaders/half.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }

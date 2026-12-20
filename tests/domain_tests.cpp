@@ -38,6 +38,19 @@ auto main() -> int
 {
 	using namespace almond::math::tests;
 	return run_cases({
+		{differentiation_cases, "differentiation_cases checks failed.\n"},
+		{planar_numbers, "planar_numbers checks failed.\n"},
+		{quaternion_numbers, "quaternion_numbers checks failed.\n"},
+		{dual_motion, "dual_motion checks failed.\n"},
+		{graph_contracts, "graph_contracts checks failed.\n"},
+		{graph_scene, "graph_scene checks failed.\n"},
+		{differences, "differences checks failed.\n"},
+		{forward_ad, "forward_ad checks failed.\n"},
+		{reverse_ad, "reverse_ad checks failed.\n"},
+		{higher_ad, "higher_ad checks failed.\n"},
+		{vector_calculus, "vector_calculus checks failed.\n"},
+		{camera_ad, "camera_ad checks failed.\n"},
+		{shared_loss, "shared_loss checks failed.\n"},
 		{linalg_numeric, "Linear algebra numerical checks failed.\n"},
 		{numerical, "Numerical API checks failed.\n"},
 		{gpu_layout, "GPU exchange checks failed.\n"},

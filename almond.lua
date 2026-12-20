@@ -6,14 +6,14 @@ workspace "almond-math"
     options {
         ffi = false, tests = false, benchmarks = false, eigen = false,
         spirv = false, vulkan = false, gpu_tests = false,
-        batch_lab = false, batch_highway = false, batch_xsimd = false,
+        batch_lab = false, batch_highway = false, batch_xsimd = false, ad_compare = false,
     }
     qualitysettings { clang_format_config = ".clang-format", clang_tidy_config = ".clang-tidy" }
     package {
         version = "0.1.0",
         main_target = "almond-math",
         components = {
-            "almond-math-core", "almond-math", "almond-math-ffi", "almond-math-batch",
+            "almond-math-core", "almond-math", "almond-math-ffi", "almond-math-batch", "almond-math-graph",
             "almond-math-gpu", "almond-math-spirv", "almond-math-vulkan",
         },
     }
@@ -56,6 +56,14 @@ profile "release-batch-compare"
     mode "release"
     profilesettings { options = { benchmarks = true, batch_lab = true, batch_xsimd = true, batch_highway = true } }
 
+profile "debug-ad-compare"
+    mode "debug"
+    profilesettings { options = { tests = true, eigen = true, ad_compare = true } }
+
+profile "release-ad-compare"
+    mode "release"
+    profilesettings { options = { benchmarks = true, eigen = true, ad_compare = true } }
+
 profile "debug-eigen"
     mode "debug"
     profilesettings { options = { eigen = true } }
@@ -78,6 +86,8 @@ local function cpu_headers()
         "include/almond/math/ga/**/*.hpp", "include/almond/math/geometry/**/*.hpp",
         "include/almond/math/graphics/**/*.hpp", "include/almond/math/interop/coefficients.hpp",
         "include/almond/math/linalg/**/*.hpp", "include/almond/math/numeric/**/*.hpp",
+        "include/almond/math/numbers.hpp", "include/almond/math/numbers/**/*.hpp",
+        "include/almond/math/calculus.hpp", "include/almond/math/calculus/**/*.hpp",
         "include/almond/math/storage/**/*.hpp",
     }
 end
@@ -93,6 +103,15 @@ project "almond-math"
     cpu_headers()
     publicincludedirs { "include" }
     targetdeps { "almond-math-core" }
+
+project "almond-math-graph"
+    targetsettings {
+        kind = "static",
+        public_deps = { "almond-math-core" },
+    }
+    files { "src/graph/*.cpp" }
+    headers { "include/almond/math/graph.hpp", "include/almond/math/graph/**/*.hpp" }
+    publicincludedirs { "include" }
 
 project "almond-math-batch"
     targetsettings {
@@ -156,6 +175,7 @@ project "almond-math-ga-consumers"
     kind "test"
     files {
         "tests/ga_consumers.cpp",
+        "tests/ga_differential.cpp",
         "tests/ega3_consumer.cpp",
         "tests/pga3_consumer.cpp",
         "tests/cga3_consumer.cpp",
@@ -176,6 +196,22 @@ project "almond-math-ffi"
 project "almond-math-domain-tests"
     kind "test"
     files {
+        "tests/differentiation_cases.cpp",
+        "tests/algebra_traits.cpp",
+        "tests/coefficient_capabilities.cpp",
+
+        "tests/planar_numbers.cpp",
+        "tests/quaternion_numbers.cpp",
+        "tests/dual_motion.cpp",
+        "tests/graph_contracts.cpp",
+        "tests/graph_scene.cpp",
+        "tests/differences.cpp",
+        "tests/forward_ad.cpp",
+        "tests/reverse_ad.cpp",
+        "tests/higher_ad.cpp",
+        "tests/vector_calculus.cpp",
+        "tests/camera_ad.cpp",
+        "tests/shared_loss.cpp",
         "tests/core_types.cpp",
         "tests/linear_algebra.cpp",
         "tests/linalg_facade.cpp",
@@ -196,12 +232,26 @@ project "almond-math-domain-tests"
         "tests/domain_tests.cpp",
         "tests/gpu_layout.cpp",
     }
-    targetdeps { "almond-math-batch", "almond-math-gpu" }
+    targetdeps { "almond-math-batch", "almond-math-gpu", "almond-math-graph" }
+
+-- tools/calculus/providers.ps1 exports these two immutable Git trees.
+local function ad_providers(source)
+    targetvariant {
+        when = { options = { ad_compare = true } },
+        sources = { source, "tests/cases/reverse_provider.cpp" },
+        private_includes = {
+            "build/ad/autodiff-b0a4feff5b2a61262e94305452ac53369fe35e75",
+            "build/ad/ceres-b9ed99694a5604fe36ce501950ddf113f81913a8/include",
+        },
+        deps = { "almond-math-eigen", "almond-math-graph" },
+    }
+end
 
 project "almond-math-tests"
     kind "test"
     targetwhen { options = { tests = true } }
     files { "tests/core_gtest.cpp" }
+    ad_providers("tests/ad_providers.cpp")
     targetdeps { "almond-math-core" }
 
 project "almond-math-snitch-tests"
@@ -228,6 +278,7 @@ project "almond-batch-lab-avx2"
 
 project "almond-math-google-benchmarks"
     kind "benchmark"
+    ad_providers("benchmarks/ad_providers.cpp")
     targetwhen { options = { benchmarks = true } }
     targetvariant {
         when = { options = { batch_lab = true } },
@@ -251,12 +302,17 @@ project "almond-math-google-benchmarks"
     }
     files {
         "benchmarks/google_main.cpp",
+        "benchmarks/graph_scene.cpp",
+        "benchmarks/forward_ad.cpp",
+        "benchmarks/reverse_ad.cpp",
+        "benchmarks/higher_ad.cpp",
+        "benchmarks/camera_ad.cpp",
         "benchmarks/core_google.cpp",
         "benchmarks/numeric_google.cpp",
         "benchmarks/batch_google.cpp",
         "benchmarks/cpu_coverage_google.cpp",
     }
-    targetdeps { "almond-math-batch" }
+    targetdeps { "almond-math-batch", "almond-math-graph" }
 
 project "almond-math-catch2-benchmarks"
     kind "benchmark"

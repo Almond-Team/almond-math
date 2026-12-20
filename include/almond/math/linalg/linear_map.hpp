@@ -29,11 +29,11 @@ namespace almond::math
 namespace almond::math::linalg
 {
 	/// A matrix whose columns are the images of the ordered basis vectors of From.
-	template <typename From, typename To, detail::SupportedCoefficient T>
+	template <typename From, typename To, detail::ValueCoefficient T>
 	using LinearMap = Element<HomSpace<From, To>, T>;
 
 	/// Applies the map to a column vector in its source space.
-	template <typename From, typename To, detail::SupportedCoefficient T>
+	template <typename From, typename To, LinearCoefficient T>
 	[[nodiscard]] constexpr auto apply(const LinearMap<From, To, T>& map, const Element<From, T>& value) noexcept
 		-> Element<To, T>
 	{
@@ -44,7 +44,7 @@ namespace almond::math::linalg
 			for (std::size_t column = 0; column < space_traits<From>::dimension; ++column)
 			{
 				// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
-				coefficient += map(row, column) * value[column];
+				coefficient = coefficient + map(row, column) * value[column];
 			}
 			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 			result[row] = coefficient;
@@ -53,7 +53,7 @@ namespace almond::math::linalg
 	}
 
 	/// Returns the map that applies before, then after.
-	template <typename From, typename Intermediate, typename To, detail::SupportedCoefficient T>
+	template <typename From, typename Intermediate, typename To, LinearCoefficient T>
 	[[nodiscard]] constexpr auto compose(const LinearMap<Intermediate, To, T>& after,
 	                                     const LinearMap<From, Intermediate, T>& before) noexcept
 		-> LinearMap<From, To, T>
@@ -66,7 +66,7 @@ namespace almond::math::linalg
 				auto coefficient = coefficient_traits<T>::zero();
 				for (std::size_t index = 0; index < space_traits<Intermediate>::dimension; ++index)
 				{
-					coefficient += after(row, index) * before(index, column);
+					coefficient = coefficient + after(row, index) * before(index, column);
 				}
 				result(row, column) = coefficient;
 			}

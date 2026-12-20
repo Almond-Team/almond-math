@@ -8,9 +8,12 @@
 #include <expected>
 #include <limits>
 #include <span>
+#include <type_traits>
 
+#include "almond/math/core/algebra_traits.hpp"
 #include "almond/math/linalg/matrix.hpp"
 #include "almond/math/linalg/vector_ops.hpp"
+#include "almond/math/numbers/quaternion_rules.hpp"
 
 namespace almond::math::linalg
 {
@@ -50,16 +53,96 @@ namespace almond::math::linalg
 	template <detail::SupportedCoefficient T>
 	[[nodiscard]] constexpr auto hamilton_product(const Quat<T>& lhs, const Quat<T>& rhs) noexcept -> Quat<T>
 	{
-		const auto left = lhs.imaginary();
-		const auto right = rhs.imaginary();
-		return {(lhs.real() * rhs.real()) - dot(left, right),
-		        scale(right, lhs.real()) + scale(left, rhs.real()) + cross(left, right)};
+		return numbers::quaternion_detail::product<-1>(lhs, rhs);
 	}
 
 	template <detail::SupportedCoefficient T>
 	[[nodiscard]] constexpr auto conjugate(const Quat<T>& value) noexcept -> Quat<T>
 	{
-		return {value.real(), scale(value.imaginary(), T{-1})};
+		return numbers::quaternion_detail::conjugated(value);
+	}
+
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] constexpr auto operator*(const Quat<T>& a, const Quat<T>& b) noexcept -> Quat<T>
+	{
+		return hamilton_product(a, b);
+	}
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] constexpr auto operator*(std::type_identity_t<T> factor, const Quat<T>& a) noexcept -> Quat<T>
+	{
+		return Quat<T>{scale(a.coefficients(), factor)};
+	}
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] constexpr auto operator==(const Quat<T>& a, const Quat<T>& b) noexcept -> bool
+	{
+		return std::ranges::equal(std::span{a.coefficients().coefficients().data(), 4},
+		                          std::span{b.coefficients().coefficients().data(), 4});
+	}
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] auto is_finite(const Quat<T>& x) noexcept -> bool
+	{
+		return detail::finite(x.coefficients());
+	}
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] auto is_invertible(const Quat<T>& x) noexcept -> bool
+	{
+		return is_finite(x) && x != Quat<T>{};
+	}
+
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] constexpr auto operator+(const Quat<T>& a, const Quat<T>& b) noexcept -> Quat<T>
+	{
+		return Quat<T>{a.coefficients() + b.coefficients()};
+	}
+
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] constexpr auto operator-(const Quat<T>& a, const Quat<T>& b) noexcept -> Quat<T>
+	{
+		return Quat<T>{a.coefficients() - b.coefficients()};
+	}
+
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] constexpr auto operator-(const Quat<T>& value) noexcept -> Quat<T>
+	{
+		return Quat<T>{-value.coefficients()};
+	}
+
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] constexpr auto operator*(const Quat<T>& a, std::type_identity_t<T> factor) noexcept -> Quat<T>
+	{
+		return Quat<T>{scale(a.coefficients(), factor)};
+	}
+
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] auto norm(const Quat<T>& value) noexcept -> T
+	{
+		return length(value.coefficients());
+	}
+
+	template <detail::SupportedCoefficient T>
+	[[nodiscard]] auto try_inverse(const Quat<T>& value) noexcept -> std::expected<Quat<T>, NumericError>
+	{
+		if (!detail::finite(value.coefficients()))
+		{
+			return std::unexpected(NumericError::non_finite);
+		}
+		const auto coefficients = std::span{value.coefficients().coefficients().data(), 4};
+		const auto maximum = std::abs(std::ranges::max(coefficients, {},
+		                                               [](T x)
+		                                               {
+														   return std::abs(x);
+													   }));
+		if (maximum == T{})
+		{
+			return std::unexpected(NumericError::zero_length);
+		}
+		const auto scaled = value.coefficients() / maximum;
+		const auto output = (conjugate(Quat<T>{scaled}).coefficients() / dot(scaled, scaled)) / maximum;
+		if (!detail::finite(output))
+		{
+			return std::unexpected(NumericError::out_of_range);
+		}
+		return Quat<T>{output};
 	}
 
 	/// A proper rotation between ordered orthonormal coordinate frames.
@@ -259,3 +342,16 @@ namespace almond::math::linalg
 		                                                scale(aligned, std::sin(weight * angle) / sine)});
 	}
 } // namespace almond::math::linalg
+
+namespace almond::math
+{
+	template <detail::SupportedCoefficient T>
+	struct coefficient_traits<linalg::Quat<T>> : numbers::quaternion_detail::QuaternionCoefficient<linalg::Quat<T>> {};
+	template <>
+	struct algebra_traits<numbers::QuaternionAlgebra<-1>>
+	{
+		static constexpr std::size_t dimension = 4;
+		template <detail::SupportedCoefficient T>
+		using number_type = linalg::Quat<T>;
+	};
+} // namespace almond::math

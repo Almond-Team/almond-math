@@ -19,11 +19,11 @@
 
 namespace almond::math::numeric
 {
-	inline constexpr detail::CoefficientOperation<std::plus<>{}> add;
-	inline constexpr detail::CoefficientOperation<std::minus<>{}> subtract;
-	inline constexpr detail::CoefficientOperation<std::negate<>{}> negate;
-	inline constexpr detail::CoefficientOperation<std::multiplies<>{}> multiply;
-	inline constexpr detail::CoefficientOperation<std::divides<>{}> divide;
+	inline constexpr detail::CoefficientOperation<std::plus<>{}, true> add;
+	inline constexpr detail::CoefficientOperation<std::minus<>{}, true> subtract;
+	inline constexpr detail::CoefficientOperation<std::negate<>{}, true> negate;
+	inline constexpr detail::CoefficientOperation<std::multiplies<>{}, true> multiply;
+	inline constexpr detail::CoefficientOperation<std::divides<>{}, true> divide;
 
 	inline constexpr detail::CoefficientOperation<[](auto value)
 	                                              {
@@ -43,13 +43,17 @@ namespace almond::math::numeric
 
 	inline constexpr detail::CoefficientOperation<[](auto x)
 	                                              {
-													  return std::sin(x);
-												  }>
+													  using std::sin;
+													  return sin(x);
+												  },
+	                                              true>
 		sin;
 	inline constexpr detail::CoefficientOperation<[](auto x)
 	                                              {
-													  return std::cos(x);
-												  }>
+													  using std::cos;
+													  return cos(x);
+												  },
+	                                              true>
 		cos;
 	inline constexpr detail::CoefficientOperation<[](auto x)
 	                                              {
@@ -73,8 +77,10 @@ namespace almond::math::numeric
 		atan;
 	inline constexpr detail::CoefficientOperation<[](auto x)
 	                                              {
-													  return std::sqrt(x);
-												  }>
+													  using std::sqrt;
+													  return sqrt(x);
+												  },
+	                                              true>
 		sqrt;
 	inline constexpr detail::CoefficientOperation<[](auto x)
 	                                              {
@@ -83,8 +89,10 @@ namespace almond::math::numeric
 		cbrt;
 	inline constexpr detail::CoefficientOperation<[](auto x)
 	                                              {
-													  return std::exp(x);
-												  }>
+													  using std::exp;
+													  return exp(x);
+												  },
+	                                              true>
 		exp;
 	inline constexpr detail::CoefficientOperation<[](auto x)
 	                                              {
@@ -93,8 +101,10 @@ namespace almond::math::numeric
 		exp2;
 	inline constexpr detail::CoefficientOperation<[](auto x)
 	                                              {
-													  return std::log(x);
-												  }>
+													  using std::log;
+													  return log(x);
+												  },
+	                                              true>
 		log;
 	inline constexpr detail::CoefficientOperation<[](auto x)
 	                                              {
@@ -153,7 +163,7 @@ namespace almond::math::numeric
 
 	/// Integer exponentiation with an exponent shared by all coefficients.
 	template <typename Value>
-	requires detail::CompatibleCoefficients<Value>
+	requires detail::SmoothCoefficient<detail::coefficient_type_t<Value>>
 	[[nodiscard]] constexpr auto powi(const Value& base, int exponent) noexcept
 	{
 		return detail::transform_coefficients(
@@ -170,11 +180,11 @@ namespace almond::math::numeric
 				{
 					if ((remaining & 1U) != 0)
 					{
-						result *= value;
+						result = result * value;
 					}
 					if (remaining > 1)
 					{
-						value *= value;
+						value = value * value;
 					}
 				}
 				return result;
