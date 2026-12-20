@@ -2,7 +2,11 @@
 
 #include "almond/math/calculus/difference.hpp"
 #include "almond/math/calculus/higher.hpp"
+#include "almond/math/exterior/power.hpp"
+#include "almond/math/linalg/cholesky.hpp"
 #include "almond/math/linalg/matrix_ops.hpp"
+#include "almond/math/linalg/metric.hpp"
+#include "almond/math/spaces/orientation.hpp"
 
 namespace almond::math::calculus
 {
@@ -10,11 +14,6 @@ namespace almond::math::calculus
 	{
 		forward_ad,
 		central_difference
-	};
-	enum class Orientation
-	{
-		positive,
-		negative
 	};
 
 	template <typename Space, detail::SupportedCoefficient T, Method M = Method::forward_ad>
@@ -61,6 +60,35 @@ namespace almond::math::calculus
 				result[i] = column(f, p, i);
 			return result;
 		}
+		/// Exterior derivative in a constant coframe. A covector returned by df is a one-form.
+		template <std::size_t K, typename F, typename B>
+		requires(K < n)
+		auto d(F&& f, const Vector<B>& p) const -> math::exterior::Form<Space, K + 1, B>
+		{
+			using D = dual_t<Space>;
+			math::exterior::Form<Space, K + 1, B> result;
+			for (std::size_t i = 0; i < n; ++i)
+			{
+				auto partial = column(f, p, i);
+				auto axis_form = *math::exterior::basis_element<D, 1, B>(i);
+				if constexpr (K == 1 && std::same_as<decltype(partial), Element<D, B>>)
+					result += math::exterior::wedge(axis_form, math::exterior::vector(partial));
+				else if constexpr (K == 0 && std::same_as<decltype(partial), B>)
+					result += axis_form * partial;
+				else
+					result += math::exterior::wedge(axis_form, partial);
+			}
+			return result;
+		}
+		template <typename B>
+		auto flat(const Vector<B>& v) const -> Element<dual_t<Space>, B>
+		{
+			Element<dual_t<Space>, B> result;
+			for (std::size_t i = 0; i < n; ++i)
+				for (std::size_t j = 0; j < n; ++j)
+					result[i] = result[i] + v[j] * metric_[i][j];
+			return result;
+		}
 		template <typename F, typename B>
 		auto gradient(F&& f, const Vector<B>& p) const -> Vector<B>
 		{
@@ -94,6 +122,20 @@ namespace almond::math::calculus
 			return result;
 		}
 
+		/// Validate inertia before preparing orthonormal directions for repeated directional derivatives.
+		template <typename G>
+		requires std::same_as<G, linalg::Metric<Space, T>>
+		static auto with_metric(const G& metric, T spacing = T{1} / T{128},
+		                        Orientation orientation = Orientation::positive) -> std::expected<Nabla, NumericError>
+		{
+			if (!metric.positive_definite())
+				return std::unexpected(NumericError::invalid_argument);
+			Matrix g{};
+			for (std::size_t i = 0; i < n; ++i)
+				for (std::size_t j = 0; j < n; ++j)
+					g[i][j] = metric.flat()(i, j);
+			return with_metric(g, spacing, orientation);
+		}
 		/// G = L L^T. Columns of L^{-T} provide orthonormal directions for contractions.
 		static auto with_metric(const Matrix& g, T spacing = T{1} / T{128},
 		                        Orientation orientation = Orientation::positive) -> std::expected<Nabla, NumericError>
@@ -102,40 +144,26 @@ namespace almond::math::calculus
 				return std::unexpected(NumericError::invalid_argument);
 			Nabla op{spacing, orientation};
 			op.metric_ = g;
-			Matrix l{};
+			linalg::LinearMap<Space, Space, T> matrix;
 			for (std::size_t i = 0; i < n; ++i)
-			{
-				for (std::size_t j = 0; j <= i; ++j)
-				{
-					T a = g[i][j];
-					if (!std::isfinite(a) || a != g[j][i])
-						return std::unexpected(NumericError::invalid_argument);
-					for (std::size_t k = 0; k < j; ++k)
-						a -= l[i][k] * l[j][k];
-					if (i == j)
-					{
-						if (!(a > 0))
-							return std::unexpected(NumericError::degenerate);
-						l[i][j] = std::sqrt(a);
-						op.volume_ *= l[i][j];
-					}
-					else
-						l[i][j] = a / l[j][j];
-				}
-			}
+				for (std::size_t j = 0; j < n; ++j)
+					matrix(i, j) = g[i][j];
+			const auto factor = linalg::cholesky(matrix);
+			if (!factor)
+				return std::unexpected(factor.error() == NumericError::non_finite ? NumericError::invalid_argument :
+				                                                                    factor.error());
+			for (std::size_t i = 0; i < n; ++i)
+				op.volume_ *= factor->lower(i, i);
 			if (!std::isfinite(op.volume_) || op.volume_ == 0)
 				return std::unexpected(NumericError::ill_conditioned);
 			op.inverse_ = {};
 			for (std::size_t k = 0; k < n; ++k)
 			{
 				auto& d = op.directions_[k];
-				for (std::size_t r = n; r > 0; --r)
-				{
-					auto i = r - 1;
-					for (std::size_t j = i + 1; j < n; ++j)
-						d[i] -= l[j][i] * d[j];
-					d[i] /= l[i][i];
-				}
+				auto direction = factor->solve_transposed_lower(d);
+				if (!direction)
+					return std::unexpected(direction.error());
+				d = *direction;
 				for (std::size_t i = 0; i < n; ++i)
 					for (std::size_t j = 0; j < n; ++j)
 					{

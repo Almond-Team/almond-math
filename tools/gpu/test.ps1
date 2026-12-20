@@ -88,6 +88,7 @@ $sections=[ordered]@{
     geometry=@('geometry')
     sampling=@('samples','samples32','blue','variation')
     ga=@('ga')
+    algebra=@('algebra')
 }
 $sent=@($lines -match '^dispatch\s' | ForEach-Object {$_.Split("`t")[1]})
 $missingCopies=@(foreach($kind in 'source','ir'){
@@ -109,12 +110,24 @@ foreach($section in $sections.Keys) {
         foreach($module in $sections[$section]) {
             $paths=@("precise-column/$kind/$module.spv")
             if ($module -eq 'numeric') {$paths+="fast-column/$kind/$module.spv"}
-            if ($module -eq 'matrix') {$paths+="precise-row/$kind/$module.spv"}
+            if ($module -in 'matrix','algebra') {$paths+="precise-row/$kind/$module.spv"}
             foreach($path in $paths) { if($path -notin $sent -or !$shaders[$path]) { $path } }
         }
     })
     $coverage[$section]=@{missing=$missing; complete=(!$rc -and !$missing.Count -and $status -eq 'hardware')}
     if ($status -eq 'hardware' -and $missing.Count) { $status='incomplete' }
+}
+$algebra=$null
+$algebraError=$null
+$manifestHash=(Get-FileHash "$Package/manifest.json").Hash
+if ($status -eq 'hardware') {
+    try {
+        $algebra=& "$PSScriptRoot/check-algebra.ps1" -Lines $lines -Programs $shaders -Package $Package -ManifestHash $manifestHash -Device $device
+    } catch {
+        $algebraError=$_.Exception.Message
+        $status='incomplete'
+        $coverage.algebra.complete=$false
+    }
 }
 $diff=$null
 $diffError=$null
@@ -147,6 +160,7 @@ if ($MeasureXYZ -and !$rc -and $offlinePassed) {
     }
 }
 $report=[ordered]@{
+    algebra=$algebra; algebraError=$algebraError
     cameraDifferentiation=$diff; cameraDifferentiationError=$diffError
     xyz=@($lines -match '^xyz\s'); xyzError=$xyzError
     coverage=$coverage; timestampsDisabled=[bool]$NoTimestamps; measurements=$measures
@@ -166,4 +180,4 @@ $report=[ordered]@{
 }
 $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$base.json"
 Write-Host "$status $($report.cases) cases $base.json"
-if ($rc -or $status -eq 'incomplete') { throw "$status $diffError $xyzError $errors $($report.failures)" }
+if ($rc -or $status -eq 'incomplete') { throw "$status $algebraError $diffError $xyzError $errors $($report.failures)" }

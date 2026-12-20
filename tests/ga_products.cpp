@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <span>
 #include <vector>
 
+#include "almond/math/ga/homogeneous.hpp"
 #include "almond/math/ga/sparse.hpp"
 #include "runtime_cases.hpp"
 
@@ -161,11 +163,44 @@ namespace almond::math::tests
 			// NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 		}
 		static_assert(contraction_and_grade());
+		using Large = cl::CliffordSpace<VectorSpace<24>, cl::DiagonalMetric<1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+		                                                                    1, 1, 1, 1, 1, 1, 1, 1, 1>>;
+		using Single = cl::SparseMV<Large, float, 1>;
+		static_assert(sizeof(cl::detail::sparse_product_plan<cl::detail::Product::geometric, Single, Single>()) < 128);
+		static_assert(std::same_as<cl::Homogeneous<cl::Ega3<>, 2>, Bivector>);
+		static_assert(
+			std::same_as<cl::Homogeneous<cl::Ega4<>, 2>, cl::SparseMV<cl::Ega4<>, float, 3, 5, 6, 9, 10, 12>>);
+		template <typename T>
+		auto embedding() -> bool
+		{
+			using A = cl::Ega4<>;
+			exterior::KVector<VectorSpace<4>, 2, T> v;
+			for (std::size_t i = 0; i < 6; ++i)
+				v[i] = -static_cast<T>(i + 1);
+			auto b = cl::embed_exterior<A>(v);
+			auto d = cl::to_dense(b);
+			if (d[9] != -4 || d[6] != -3 || cl::exterior_part<2>(b)[5] != -6 || cl::exterior_part<2>(d)[2] != -3)
+				return false;
+			cl::SparseMV<A, T, 1> inf{{std::numeric_limits<T>::infinity()}};
+			cl::SparseMV<A, T, 2> structural{{1}};
+			cl::SparseMV<A, T, 1, 2> stored{{0, 1}};
+			return cl::geometric_product(inf, structural).coefficient(0) == 0 &&
+			       std::isnan(cl::geometric_product(inf, stored).coefficient(0)) && sparse_matches_dense<A>();
+		}
 	} // namespace
 
 	auto ga_products() -> bool
 	{
-		return laws<cl::Ega3<>>() && laws<cl::Pga3<>>() && laws<cl::Cga3<>>() && sparse_matches_dense<cl::Ega3<>>() &&
-		       sparse_matches_dense<cl::Pga3<>>() && sparse_matches_dense<cl::Cga3<>>();
+		using Mixed = cl::CliffordSpace<VectorSpace<3>, cl::DiagonalMetric<1, 0, -1>>;
+		static_assert(std::same_as<algebra_traits<cl::Pga2<>>::euclidean_space, VectorSpace<2>>);
+		static_assert(std::same_as<algebra_traits<cl::Cga2<>>::euclidean_space, VectorSpace<2>>);
+		static_assert(cl::detail::blade_product<Mixed>(2, 2).weight == 0 &&
+		              cl::detail::blade_product<Mixed>(4, 4).weight == -1);
+		static_assert(sizeof(cl::DenseMV<cl::Pga3<>>) == 16 * sizeof(float) &&
+		              sizeof(cl::DenseMV<cl::Cga3<>>) == 32 * sizeof(float));
+		return embedding<float>() && embedding<double>() && laws<cl::Ega2<>>() && laws<cl::Ega4<>>() &&
+		       laws<cl::Pga2<>>() && laws<cl::Cga2<>>() && laws<Mixed>() && laws<cl::Ega3<>>() && laws<cl::Pga3<>>() &&
+		       laws<cl::Cga3<>>() && sparse_matches_dense<cl::Ega3<>>() && sparse_matches_dense<cl::Pga3<>>() &&
+		       sparse_matches_dense<cl::Cga3<>>();
 	}
 } // namespace almond::math::tests

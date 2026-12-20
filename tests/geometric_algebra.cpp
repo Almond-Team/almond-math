@@ -49,8 +49,16 @@ namespace
 	static_assert(!std::convertible_to<Value, MixedValue>);
 	static_assert(!Addable<Value, MixedValue>);
 	static_assert(!IsCliffordSpace<VectorSpace<2>, PositiveMetric>);
-	static_assert(!IsMetric<1, 1, 0>);
-	static_assert(!IsMetric<1, 1, 1, 1>);
+	static_assert(IsMetric<1, 1, 0>);
+	static_assert(IsMetric<1, 1, 1, 1>);
+	static_assert(!IsMetric<> && !IsMetric<1, 2, -1> && !IsMetric<-2, 0>);
+	static_assert(!IsCliffordSpace<World, std::array<std::array<int, 3>, 3>>);
+	static_assert(!IsCliffordSpace<World, DiagonalMetric<1, 1, 1, 1>>);
+	static_assert(
+		[]<std::size_t... I>(std::index_sequence<I...>)
+		{
+			return !IsMetric<(static_cast<void>(I), 1)...>;
+		}(std::make_index_sequence<std::numeric_limits<std::size_t>::digits>{}));
 
 	constexpr auto blade_order() -> bool
 	{

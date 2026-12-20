@@ -1,3 +1,4 @@
+#include "algebra_data.hpp"
 #include "almond/math/interop/spirv/inspect.hpp"
 #include "check.hpp"
 
@@ -55,6 +56,11 @@ namespace gpu_tests
 		}
 		void matrices(const Path& path, Major major)
 		{
+			const auto algebra_layout = checked(read(path / "algebra.spv"), input);
+			const auto& data = algebra_layout.logical.record;
+			require(required_bytes(data, 0, 0) == 0 && required_bytes(data, 1, 512) == 512 &&
+			        !required_bytes(data, 1, 511));
+			matches({Resource::storage, std430, record(std430, {array(algebra::schema(), std430)})}, algebra_layout);
 			const auto code = read(path / "matrix.spv");
 			const auto m = checked(code, input);
 			const Format f{std430, 2, 3, major};

@@ -2,6 +2,24 @@
 
 namespace almond::math::tests
 {
+	[[nodiscard]] auto algebra_layout() -> bool;
+	[[nodiscard]] auto prepared_batch() -> bool;
+	[[nodiscard]] auto skinning() -> bool;
+	[[nodiscard]] auto pose_camera() -> bool;
+	[[nodiscard]] auto lie_ad() -> bool;
+	[[nodiscard]] auto forms_ad() -> bool;
+	[[nodiscard]] auto tensor_ad() -> bool;
+	[[nodiscard]] auto lie_calculus() -> bool;
+	[[nodiscard]] auto lie_algebras() -> bool;
+	[[nodiscard]] auto lie_groups() -> bool;
+	[[nodiscard]] auto spin_consumer() -> bool;
+	[[nodiscard]] auto conformal_consumer() -> bool;
+	[[nodiscard]] auto projective_consumer() -> bool;
+	[[nodiscard]] auto subspaces() -> bool;
+	[[nodiscard]] auto exterior_algebra() -> bool;
+	[[nodiscard]] auto factorizations() -> bool;
+	[[nodiscard]] auto eigen_spectral() -> bool;
+	[[nodiscard]] auto algebra_cases() -> bool;
 	[[nodiscard]] auto differentiation_cases() -> bool;
 	[[nodiscard]] auto planar_numbers() -> bool;
 	[[nodiscard]] auto quaternion_numbers() -> bool;

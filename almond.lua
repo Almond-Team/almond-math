@@ -15,6 +15,7 @@ workspace "almond-math"
         components = {
             "almond-math-core", "almond-math", "almond-math-ffi", "almond-math-batch", "almond-math-graph",
             "almond-math-gpu", "almond-math-spirv", "almond-math-vulkan",
+            "almond-math-spectral",
         },
     }
 
@@ -83,12 +84,14 @@ local function cpu_headers()
         "include/almond/math/linalg.hpp", "include/almond/math/numeric.hpp",
         "include/almond/math/sampling.hpp", "include/almond/math/sum.hpp", "include/almond/math/tensor.hpp",
         "include/almond/math/batch/**/*.hpp", "include/almond/math/core/**/*.hpp",
+        "include/almond/math/spaces/**/*.hpp", "include/almond/math/tensor/**/*.hpp",
+        "include/almond/math/exterior/**/*.hpp", "include/almond/math/lie/**/*.hpp",
         "include/almond/math/ga/**/*.hpp", "include/almond/math/geometry/**/*.hpp",
         "include/almond/math/graphics/**/*.hpp", "include/almond/math/interop/coefficients.hpp",
         "include/almond/math/linalg/**/*.hpp", "include/almond/math/numeric/**/*.hpp",
         "include/almond/math/numbers.hpp", "include/almond/math/numbers/**/*.hpp",
         "include/almond/math/calculus.hpp", "include/almond/math/calculus/**/*.hpp",
-        "include/almond/math/storage/**/*.hpp",
+        "include/almond/math/spin/**/*.hpp", "include/almond/math/storage/**/*.hpp",
     }
 end
 
@@ -118,7 +121,7 @@ project "almond-math-batch"
         kind = "static",
         public_deps = { "almond-math-core" },
     }
-    files { "src/batch.cpp", "src/batch_rsqrt.cpp", "src/batch_rsqrt_avx.cpp" }
+    files { "src/batch.cpp", "src/batch_actions.cpp", "src/batch_skinning.cpp", "src/batch_rsqrt.cpp", "src/batch_rsqrt_avx.cpp" }
     headers { "include/almond/math/batch.hpp", "include/almond/math/batch/**/*.hpp" }
     publicincludedirs { "include" }
 
@@ -176,6 +179,9 @@ project "almond-math-ga-consumers"
     files {
         "tests/ga_consumers.cpp",
         "tests/ga_differential.cpp",
+        "tests/spin_consumer.cpp",
+        "tests/conformal_consumer.cpp",
+        "tests/projective_consumer.cpp",
         "tests/ega3_consumer.cpp",
         "tests/pga3_consumer.cpp",
         "tests/cga3_consumer.cpp",
@@ -196,6 +202,24 @@ project "almond-math-ffi"
 project "almond-math-domain-tests"
     kind "test"
     files {
+        "tests/foundations_layout.cpp",
+        "tests/algebra_layout.cpp",
+        "tests/prepared_batch.cpp",
+        "tests/skinning.cpp",
+        "tests/pose_camera.cpp",
+        "tests/lie_ad.cpp",
+        "tests/forms_ad.cpp",
+        "tests/tensor_ad.cpp",
+        "tests/lie_calculus.cpp",
+        "tests/lie_algebras.cpp",
+        "tests/lie_groups.cpp",
+        "tests/subspaces.cpp",
+        "tests/exterior_algebra.cpp",
+        "tests/factorizations.cpp",
+        "tests/tensor_algebra.cpp",
+        "tests/tensor_contraction.cpp",
+        "tests/tensor_maps.cpp",
+        "tests/algebra_cases.cpp",
         "tests/differentiation_cases.cpp",
         "tests/algebra_traits.cpp",
         "tests/coefficient_capabilities.cpp",
@@ -284,7 +308,7 @@ project "almond-math-google-benchmarks"
         when = { options = { batch_lab = true } },
         private_defines = { "ALMOND_BATCH_LAB" },
         sources = {
-            "tests/batch_reference.cpp", "benchmarks/batch_stages.cpp",
+            "tests/batch_reference.cpp", "benchmarks/batch_stages.cpp", "benchmarks/skin_stages.cpp",
             "benchmarks/batch/cpp.cpp", "benchmarks/batch/suite.cpp", "benchmarks/batch/sse2.cpp",
             "benchmarks/batch/distributions.cpp",
             "benchmarks/batch/layouts.cpp",
@@ -308,6 +332,17 @@ project "almond-math-google-benchmarks"
         "benchmarks/higher_ad.cpp",
         "benchmarks/camera_ad.cpp",
         "benchmarks/core_google.cpp",
+        "benchmarks/matrix_action.cpp",
+        "benchmarks/algebra_google.cpp",
+        "benchmarks/tensor_google.cpp",
+        "benchmarks/factorization_google.cpp",
+        "benchmarks/exterior_google.cpp",
+        "benchmarks/pose_google.cpp",
+        "benchmarks/lie_google.cpp",
+        "benchmarks/spin_google.cpp",
+        "benchmarks/conformal_google.cpp",
+        "benchmarks/projective_google.cpp",
+        "benchmarks/projection_google.cpp",
         "benchmarks/numeric_google.cpp",
         "benchmarks/batch_google.cpp",
         "benchmarks/cpu_coverage_google.cpp",
@@ -317,7 +352,7 @@ project "almond-math-google-benchmarks"
 project "almond-math-catch2-benchmarks"
     kind "benchmark"
     targetwhen { options = { benchmarks = true } }
-    files { "benchmarks/core_catch2.cpp" }
+    files { "benchmarks/core_catch2.cpp", "benchmarks/matrix_action.cpp", "benchmarks/algebra_catch2.cpp" }
     targetdeps { "almond-math-core" }
 
 project "almond-math-eigen"
@@ -328,6 +363,16 @@ project "almond-math-eigen"
     }
     headers { "include/almond/math/interop/eigen.hpp" }
 
+project "almond-math-spectral"
+    targetsettings {
+        kind = "static",
+        when = { options = { eigen = true } },
+        public_deps = { "almond-math-core" },
+    }
+    headers { "include/almond/math/interop/eigen_spectral.hpp" }
+    files { "src/interop/eigen_spectral.cpp" }
+    targetdeps { "almond-math-eigen" }
+
 project "almond-math-eigen-tests"
     kind "test"
     targetwhen { options = { eigen = true } }
@@ -335,8 +380,9 @@ project "almond-math-eigen-tests"
         "tests/eigen_tests.cpp",
         "tests/eigen_smoke.cpp",
         "tests/eigen_numerical.cpp",
+        "tests/eigen_spectral.cpp",
     }
-    targetdeps { "almond-math-eigen" }
+    targetdeps { "almond-math-eigen", "almond-math-spectral" }
 
 requirementsettings("host", "gtest/1.17.0", {
     when = { options = { tests = true } },

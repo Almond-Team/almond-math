@@ -1,8 +1,9 @@
 @{
-    Api = '1.0'
-    Modules = @('types','numeric','differentiation','coefficients','linalg','transforms','camera','color','packing','geometry','sampling','ga/ega3','ga/pga3','ga/cga3')
+    Api = '1.1'
+    Modules = @('types','numeric','differentiation','coefficients','linalg','transforms','camera','color','packing','geometry','sampling','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning')
     Variants = @('precise-column','precise-row','fast-column')
     Programs = @(
+        @{ Name='algebra'; File='tests/gpu/shaders/algebra.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column','precise-row') }
         @{ Name='vertex'; File='examples/shaders/consumer.slang'; Stage='vertex'; Entry='vertexMain' }
         @{ Name='fragment'; File='examples/shaders/consumer.slang'; Stage='fragment'; Entry='fragmentMain' }
         @{ Name='copy32'; File='tests/gpu/shaders/copy.slang'; Stage='compute'; Entry='main'; Defines=@('GROUP_SIZE=32') }

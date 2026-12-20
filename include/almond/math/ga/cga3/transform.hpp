@@ -92,6 +92,30 @@ namespace almond::math::ga::cga3
 			oriented(infinity_slot, infinity_slot) = factor * factor;
 			return linalg::compose(translation_matrix(wide(rigid.translation.coordinates())), oriented);
 		}
+
+		template <typename T, typename Frame>
+		[[nodiscard]] auto encode_plane(const geometry::Plane<T, Frame>& plane) noexcept -> NullVector<Frame>
+		{
+			return encode(wide(plane.normal().coordinates()), 0.0, -static_cast<double>(plane.offset()));
+		}
+
+		template <typename Frame>
+		[[nodiscard]] auto plane_from(const NullVector<Frame>& raw) noexcept
+			-> std::expected<geometry::Plane<double, Frame>, NumericError>
+		{
+			if (!almond::math::detail::finite(raw))
+			{
+				return std::unexpected(NumericError::out_of_range);
+			}
+			const auto normal = xyz(raw);
+			const auto length = linalg::length(normal);
+			if (length == 0.0 || !std::isfinite(length))
+			{
+				return std::unexpected(NumericError::degenerate);
+			}
+			using WidePlane = geometry::Plane<double, Frame>;
+			return WidePlane::make(geometry::Normal<double, Frame>{divide(normal, length)}, -infinity(raw) / length);
+		}
 	} // namespace conformal_detail
 
 	/// A conformal action represented on the null coordinates (x,y,z,w,q).
@@ -104,6 +128,80 @@ namespace almond::math::ga::cga3
 
 	public:
 		using Matrix = conformal_detail::NullMap<From, To>;
+
+		/// Accept a projective multiple of a null-basis isometry. Retain the representative for composition.
+		[[nodiscard]] static auto from_matrix(Matrix matrix,
+		                                      double tolerance = 512 * std::numeric_limits<double>::epsilon()) noexcept
+			-> std::expected<ConformalMap, NumericError>
+		{
+			if (!almond::math::detail::finite(matrix))
+				return std::unexpected(NumericError::non_finite);
+			if (!std::isfinite(tolerance) || tolerance < 0 || tolerance >= 0.2)
+				return std::unexpected(NumericError::invalid_argument);
+			auto gram = [&](std::size_t i, std::size_t j)
+			{
+				double value = -matrix(3, i) * matrix(4, j) - matrix(4, i) * matrix(3, j);
+				for (std::size_t k = 0; k < 3; ++k)
+					value += matrix(k, i) * matrix(k, j);
+				return value;
+			};
+			double maximum{};
+			for (std::size_t i = 0; i < 5; ++i)
+				for (std::size_t j = 0; j < 5; ++j)
+					maximum = std::max(maximum, std::abs(matrix(i, j)));
+			if (maximum == 0)
+				return std::unexpected(NumericError::singular);
+			const auto raw = matrix;
+			matrix = matrix / maximum;
+			const double lambda = gram(0, 0);
+			if (!(lambda > 0))
+				return std::unexpected(NumericError::degenerate);
+			const auto factor = std::sqrt(lambda);
+			matrix = matrix / factor;
+			for (std::size_t i = 0; i < 5; ++i)
+				for (std::size_t j = i; j < 5; ++j)
+				{
+					const double target = (i == j && i < 3) ? 1.0 : ((i == 3 && j == 4) ? -1.0 : 0.);
+					const auto value = gram(i, j);
+					if (!std::isfinite(value) || std::abs(value - target) > tolerance)
+						return std::unexpected(NumericError::invalid_argument);
+				}
+			return checked(raw, maximum * factor);
+		}
+		[[nodiscard]] static auto reflection(const geometry::Plane<T, From>& plane) noexcept
+			-> std::expected<ConformalMap, NumericError>
+		requires std::same_as<From, To>
+		{
+			using namespace conformal_detail;
+			const auto p = plane_from(encode_plane(plane));
+			if (!p)
+				return std::unexpected(p.error());
+			const auto v = encode_plane(*p);
+			Matrix h;
+			for (std::size_t i = 0; i < 5; ++i)
+				for (std::size_t j = 0; j < 5; ++j)
+				{
+					const auto dual = j < 3 ? v.at({j}) : -v.at({7 - j});
+					h(i, j) = (i == j ? 1. : 0.) - 2 * v.at({i}) * dual;
+				}
+			return checked(h, 1.);
+		}
+		[[nodiscard]] auto orthogonal_matrix() const noexcept
+		{
+			using A = VectorSpace<5, From>;
+			using B = VectorSpace<5, To>;
+			linalg::LinearMap<A, VectorSpace<5, conformal_detail::NullFrame<From>>, double> to_null;
+			linalg::LinearMap<VectorSpace<5, conformal_detail::NullFrame<To>>, B, double> from_null;
+			for (std::size_t i = 0; i < 3; ++i)
+				to_null(i, i) = from_null(i, i) = 1;
+			to_null(3, 3) = -1;
+			to_null(3, 4) = 1;
+			to_null(4, 3) = to_null(4, 4) = 0.5;
+			from_null(3, 3) = -0.5;
+			from_null(4, 3) = 0.5;
+			from_null(3, 4) = from_null(4, 4) = 1;
+			return linalg::compose(from_null, linalg::compose(matrix_ / norm_factor_, to_null));
+		}
 
 		[[nodiscard]] static auto from_rigid(const geometry::Rigid<T, From, To>& rigid) noexcept
 			-> std::expected<ConformalMap, NumericError>
@@ -254,11 +352,6 @@ namespace almond::math::ga::cga3
 					});
 		}
 
-		template <typename T, typename Frame>
-		[[nodiscard]] auto encode_plane(const geometry::Plane<T, Frame>& plane) noexcept -> NullVector<Frame>
-		{
-			return encode(wide(plane.normal().coordinates()), 0.0, -static_cast<double>(plane.offset()));
-		}
 
 		template <typename T, typename Frame>
 		[[nodiscard]] auto encode_sphere(const Sphere<T, Frame>& sphere) noexcept -> NullVector<Frame>
@@ -268,23 +361,6 @@ namespace almond::math::ga::cga3
 			return encode(center, 1.0, half_norm_squared(center) - (0.5 * radius * radius));
 		}
 
-		template <typename Frame>
-		[[nodiscard]] auto plane_from(const NullVector<Frame>& raw) noexcept
-			-> std::expected<geometry::Plane<double, Frame>, NumericError>
-		{
-			if (!almond::math::detail::finite(raw))
-			{
-				return std::unexpected(NumericError::out_of_range);
-			}
-			const auto normal = xyz(raw);
-			const auto length = linalg::length(normal);
-			if (length == 0.0 || !std::isfinite(length))
-			{
-				return std::unexpected(NumericError::degenerate);
-			}
-			using WidePlane = geometry::Plane<double, Frame>;
-			return WidePlane::make(geometry::Normal<double, Frame>{divide(normal, length)}, -infinity(raw) / length);
-		}
 
 		template <typename T, typename Frame>
 		[[nodiscard]] auto classify_surface(const NullVector<Frame>& raw, double size) noexcept

@@ -11,9 +11,10 @@
 
 namespace almond::math::ga
 {
-	/// Ordered squares of three mutually orthogonal generators.
+	/// Ordered squares of mutually orthogonal generators. Reserve a bit for the blade count.
 	template <int... Squares>
-	requires(sizeof...(Squares) == 3 && ((Squares == 1 || Squares == -1) && ...))
+	requires(sizeof...(Squares) > 0 && sizeof...(Squares) < std::numeric_limits<std::size_t>::digits &&
+	         ((Squares == 1 || Squares == -1 || Squares == 0) && ...))
 	struct DiagonalMetric
 	{
 		static constexpr std::array entries{Squares...};

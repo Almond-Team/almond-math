@@ -10,11 +10,11 @@
 
 namespace almond::math::geometry
 {
-	template <detail::SupportedCoefficient T = float, typename From = void, typename To = From>
+	template <detail::SupportedCoefficient T = float, typename From = void, typename To = From, std::size_t N = 3>
 	struct Affine
 	{
-		linalg::LinearMap<VectorSpace<3, From>, VectorSpace<3, To>, T> linear;
-		Displacement<T, To> translation;
+		linalg::LinearMap<VectorSpace<N, From>, VectorSpace<N, To>, T> linear;
+		Displacement<T, To, N> translation;
 	};
 
 	template <detail::SupportedCoefficient T = float, typename From = void, typename To = From>
@@ -69,13 +69,13 @@ namespace almond::math::geometry
 		return {scale(linalg::to_matrix(value.rigid().rotation), value.factor()), value.rigid().translation};
 	}
 
-	template <detail::SupportedCoefficient T, typename From, typename Middle, typename To>
-	[[nodiscard]] constexpr auto compose(const Affine<T, Middle, To>& after,
-	                                     const Affine<T, From, Middle>& before) noexcept -> Affine<T, From, To>
+	template <detail::SupportedCoefficient T, typename From, typename Middle, typename To, std::size_t N>
+	[[nodiscard]] constexpr auto compose(const Affine<T, Middle, To, N>& after,
+	                                     const Affine<T, From, Middle, N>& before) noexcept -> Affine<T, From, To, N>
 	{
 		return {linalg::compose(after.linear, before.linear),
-		        Displacement<T, To>{linalg::apply(after.linear, before.translation.coordinates()) +
-		                            after.translation.coordinates()}};
+		        Displacement<T, To, N>{linalg::apply(after.linear, before.translation.coordinates()) +
+		                               after.translation.coordinates()}};
 	}
 
 	template <detail::SupportedCoefficient T, typename From, typename Middle, typename To>
@@ -95,9 +95,9 @@ namespace almond::math::geometry
 		        Displacement<T, From>{scale(linalg::rotate(rotation, value.translation.coordinates()), T{-1})}};
 	}
 
-	template <detail::SupportedCoefficient T, typename From, typename To>
-	[[nodiscard]] auto try_inverse(const Affine<T, From, To>& value) noexcept
-		-> std::expected<Affine<T, To, From>, NumericError>
+	template <detail::SupportedCoefficient T, typename From, typename To, std::size_t N>
+	[[nodiscard]] auto try_inverse(const Affine<T, From, To, N>& value) noexcept
+		-> std::expected<Affine<T, To, From, N>, NumericError>
 	{
 		if (!detail::finite(value.translation.coordinates()))
 		{
@@ -113,14 +113,14 @@ namespace almond::math::geometry
 		{
 			return std::unexpected(NumericError::out_of_range);
 		}
-		return Affine<T, To, From>{*linear, Displacement<T, From>{translation}};
+		return Affine<T, To, From, N>{*linear, Displacement<T, From, N>{translation}};
 	}
 
-	template <detail::SupportedCoefficient T, typename From, typename To>
-	[[nodiscard]] constexpr auto transform_point(const Affine<T, From, To>& map, Point<T, From> value) noexcept
-		-> Point<T, To>
+	template <detail::SupportedCoefficient T, typename From, typename To, std::size_t N>
+	[[nodiscard]] constexpr auto transform_point(const Affine<T, From, To, N>& map, Point<T, From, N> value) noexcept
+		-> Point<T, To, N>
 	{
-		return Point<T, To>{linalg::apply(map.linear, value.coordinates()) + map.translation.coordinates()};
+		return Point<T, To, N>{linalg::apply(map.linear, value.coordinates()) + map.translation.coordinates()};
 	}
 
 	template <detail::SupportedCoefficient T, typename From, typename To>
@@ -138,31 +138,32 @@ namespace almond::math::geometry
 		                    map.rigid().translation.coordinates()};
 	}
 
-	template <detail::SupportedCoefficient T, typename From, typename To>
-	[[nodiscard]] constexpr auto transform_displacement(const Affine<T, From, To>& map,
-	                                                    Displacement<T, From> value) noexcept -> Displacement<T, To>
+	template <detail::SupportedCoefficient T, typename From, typename To, std::size_t N>
+	[[nodiscard]] constexpr auto transform_displacement(const Affine<T, From, To, N>& map,
+	                                                    Displacement<T, From, N> value) noexcept
+		-> Displacement<T, To, N>
 	{
-		return Displacement<T, To>{linalg::apply(map.linear, value.coordinates())};
+		return Displacement<T, To, N>{linalg::apply(map.linear, value.coordinates())};
 	}
 
-	template <detail::SupportedCoefficient T, typename From, typename To>
-	[[nodiscard]] constexpr auto transform_direction(const Affine<T, From, To>& map, Direction<T, From> value) noexcept
-		-> Direction<T, To>
+	template <detail::SupportedCoefficient T, typename From, typename To, std::size_t N>
+	[[nodiscard]] constexpr auto transform_direction(const Affine<T, From, To, N>& map,
+	                                                 Direction<T, From, N> value) noexcept -> Direction<T, To, N>
 	{
-		return Direction<T, To>{linalg::apply(map.linear, value.coordinates())};
+		return Direction<T, To, N>{linalg::apply(map.linear, value.coordinates())};
 	}
 
 	/// This rule assumes the frame change is independent of time.
-	template <detail::SupportedCoefficient T, typename From, typename To>
-	[[nodiscard]] constexpr auto transform_velocity(const Affine<T, From, To>& map, Velocity<T, From> value) noexcept
-		-> Velocity<T, To>
+	template <detail::SupportedCoefficient T, typename From, typename To, std::size_t N>
+	[[nodiscard]] constexpr auto transform_velocity(const Affine<T, From, To, N>& map,
+	                                                Velocity<T, From, N> value) noexcept -> Velocity<T, To, N>
 	{
-		return Velocity<T, To>{linalg::apply(map.linear, value.coordinates())};
+		return Velocity<T, To, N>{linalg::apply(map.linear, value.coordinates())};
 	}
 
-	template <detail::SupportedCoefficient T, typename From, typename To>
-	[[nodiscard]] auto normal_matrix(const Affine<T, From, To>& map) noexcept
-		-> std::expected<linalg::LinearMap<VectorSpace<3, From>, VectorSpace<3, To>, T>, NumericError>
+	template <detail::SupportedCoefficient T, typename From, typename To, std::size_t N>
+	[[nodiscard]] auto normal_matrix(const Affine<T, From, To, N>& map) noexcept
+		-> std::expected<linalg::LinearMap<VectorSpace<N, From>, VectorSpace<N, To>, T>, NumericError>
 	{
 		const auto inverse = linalg::try_inverse(map.linear);
 		if (!inverse)
@@ -172,9 +173,9 @@ namespace almond::math::geometry
 		return linalg::transpose(*inverse);
 	}
 
-	template <detail::SupportedCoefficient T, typename From, typename To>
-	[[nodiscard]] auto transform_normal(const Affine<T, From, To>& map, Normal<T, From> value) noexcept
-		-> std::expected<Normal<T, To>, NumericError>
+	template <detail::SupportedCoefficient T, typename From, typename To, std::size_t N>
+	[[nodiscard]] auto transform_normal(const Affine<T, From, To, N>& map, Normal<T, From, N> value) noexcept
+		-> std::expected<Normal<T, To, N>, NumericError>
 	{
 		if (!detail::finite(value.coordinates()))
 		{
@@ -190,7 +191,7 @@ namespace almond::math::geometry
 		{
 			return std::unexpected(NumericError::out_of_range);
 		}
-		return Normal<T, To>{result};
+		return Normal<T, To, N>{result};
 	}
 
 	template <detail::SupportedCoefficient T, typename From, typename To>

@@ -38,26 +38,26 @@ namespace almond::math::batch::detail
 
 	[[nodiscard]] auto overlaps(const MemoryRegion& lhs, const MemoryRegion& rhs) noexcept -> bool;
 
-	template <typename T>
+	template <typename T, std::size_t N = 3>
 	struct ReadBuffer
 	{
-		std::array<const T*, 3> channels{};
-		std::array<std::size_t, 3> strides{};
-		std::array<MemoryRegion, 3> memory{};
+		std::array<const T*, N> channels{};
+		std::array<std::size_t, N> strides{};
+		std::array<MemoryRegion, N> memory{};
 		std::size_t size{};
 		const void* context{};
-		std::array<T, 3> (*read_object)(const void*, std::size_t) noexcept {};
+		std::array<T, N> (*read_object)(const void*, std::size_t) noexcept {};
 	};
 
-	template <typename T>
+	template <typename T, std::size_t N = 3>
 	struct WriteBuffer
 	{
-		std::array<T*, 3> channels{};
-		std::array<std::size_t, 3> strides{};
-		std::array<MemoryRegion, 3> memory{};
+		std::array<T*, N> channels{};
+		std::array<std::size_t, N> strides{};
+		std::array<MemoryRegion, N> memory{};
 		std::size_t size{};
 		const void* context{};
-		void (*write_object)(const void*, std::size_t, const std::array<T, 3>&) noexcept {};
+		void (*write_object)(const void*, std::size_t, const std::array<T, N>&) noexcept {};
 	};
 
 	template <typename T>

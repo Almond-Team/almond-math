@@ -8,6 +8,8 @@
 
 #include "almond/math/storage/matrix_view.hpp"
 #include "almond/math/storage/strided_span.hpp"
+#include "almond/math/tensor.hpp"
+#include "almond/math/tensor/view.hpp"
 
 namespace
 {
@@ -59,4 +61,35 @@ namespace
 
 	static_assert(views_preserve_coordinates());
 	static_assert(ranges_are_checked());
+
+	using namespace almond::math;
+	struct World;
+	using X = VectorSpace<2>;
+	using Y = dual_t<VectorSpace<3, World>>;
+	using Z = VectorSpace<4>;
+	using Cube = Tensor<float, Shape<2, 3, 4>>;
+	template <typename V>
+	concept RepeatedAxes = requires(V v) { v.template permute<0, 1, 1>(); };
+	template <typename V>
+	concept BorrowTemporary = requires { tensor::borrow<X, Y, Z>(V{}); };
+	static_assert(!RepeatedAxes<tensor::View<float, X, Y, Z>> && !BorrowTemporary<Cube>);
+	static_assert(std::same_as<decltype(tensor::borrow<X, Y, Z>(std::declval<const Cube&>()).at({})), const float&>);
+	constexpr auto typed_views() -> bool
+	{
+		Cube cube;
+		const auto view = tensor::borrow<X, Y, Z>(cube);
+		auto rotated = view.permute<2, 0, 1>();
+		static_assert(std::same_as<decltype(rotated), tensor::View<float, Z, X, Y>>);
+		auto slice = *rotated.fix<1>(1);
+		static_assert(std::same_as<decltype(slice), tensor::View<float, Z, Y>>);
+		auto scalar = slice.transpose().fix<0>(2)->fix<0>(3);
+		scalar->at({}) = 17;
+		std::array<float, 24> data{};
+		return cube.at({1, 2, 3}) == 17 && rotated.at({3, 1, 2}) == 17 && !view.fix<1>(3) &&
+		       !tensor::View<float, X, Y, Z>::make(std::span{data}, {1, 1, 6});
+	}
+	static_assert(typed_views());
+	template <typename V>
+	concept RetagVector = requires(V& value) { tensor::borrow<X>(value); };
+	static_assert(!RetagVector<Element<VectorSpace<2, World>, float>>);
 } // namespace

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <expected>
@@ -11,16 +12,16 @@
 
 namespace almond::math::geometry
 {
-	/// Borrows AoS values or three coordinate channels. It inherits the lifetime of those buffers.
-	template <typename T, typename Frame = void, SpatialRole Role = SpatialRole::point>
+	/// Borrows AoS values or N coordinate channels. It inherits the lifetime of those buffers.
+	template <typename T, typename Frame = void, SpatialRole Role = SpatialRole::point, std::size_t N = 3>
 	requires detail::SupportedCoefficient<std::remove_const_t<T>>
 	class SpatialSetView
 	{
 	public:
 		using coefficient_type = std::remove_const_t<T>;
-		using value_type = SpatialValue<coefficient_type, Frame, Role>;
+		using value_type = SpatialValue<coefficient_type, Frame, Role, N>;
 		using AoS = StridedSpan<std::conditional_t<std::is_const_v<T>, const value_type, value_type>>;
-		using SoA = std::array<StridedSpan<T>, 3>;
+		using SoA = std::array<StridedSpan<T>, N>;
 
 		[[nodiscard]] static constexpr auto from_aos(AoS points) noexcept -> SpatialSetView
 		{
@@ -30,7 +31,11 @@ namespace almond::math::geometry
 		[[nodiscard]] static constexpr auto from_soa(SoA channels) noexcept -> std::expected<SpatialSetView, ViewError>
 		{
 			const auto size = channels.front().size();
-			if (std::get<1>(channels).size() != size || channels.back().size() != size)
+			if (!std::ranges::all_of(channels,
+			                         [&](const auto& c)
+			                         {
+										 return c.size() == size;
+									 }))
 			{
 				return std::unexpected(ViewError::mismatched_extents);
 			}
@@ -59,8 +64,10 @@ namespace almond::math::geometry
 				return (*points)[index];
 			}
 			const auto& channels = *soa();
-			return value_type{linalg::make_vec<coefficient_type, Frame>(
-				channels.front()[index], std::get<1>(channels)[index], channels.back()[index])};
+			linalg::Vec<coefficient_type, N, Frame> point;
+			for (std::size_t i = 0; i < N; ++i)
+				point.at({i}) = channels.at(i)[index];
+			return value_type{point};
 			// NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 		}
 
@@ -77,9 +84,8 @@ namespace almond::math::geometry
 			{
 				const auto& coords = point.coordinates();
 				const auto& channels = *soa();
-				channels.front()[index] = coords[0];
-				std::get<1>(channels)[index] = coords[1];
-				channels.back()[index] = coords[2];
+				for (std::size_t i = 0; i < N; ++i)
+					channels.at(i)[index] = coords.at({i});
 			}
 			// NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 		}

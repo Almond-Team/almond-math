@@ -28,11 +28,11 @@ namespace almond::math::batch::detail
 		        sizeof(T), span.size()};
 	}
 
-	template <typename T, typename Frame, geometry::SpatialRole Role>
-	[[nodiscard]] auto prepare_input(const geometry::SpatialSetView<const T, Frame, Role>& view) noexcept
-		-> ReadBuffer<T>
+	template <typename T, typename Frame, geometry::SpatialRole Role, std::size_t N>
+	[[nodiscard]] auto prepare_input(const geometry::SpatialSetView<const T, Frame, Role, N>& view) noexcept
+		-> ReadBuffer<T, N>
 	{
-		ReadBuffer<T> result;
+		ReadBuffer<T, N> result;
 		result.size = view.size();
 		if (const auto* channels = view.soa())
 		{
@@ -48,21 +48,25 @@ namespace almond::math::batch::detail
 		{
 			result.memory.front() = address_region(*view.aos());
 			result.context = &view;
-			result.read_object = [](const void* context, std::size_t index) noexcept -> std::array<T, 3>
+			result.read_object = [](const void* context, std::size_t index) noexcept -> std::array<T, N>
 			{
-				using View = geometry::SpatialSetView<const T, Frame, Role>;
+				using View = geometry::SpatialSetView<const T, Frame, Role, N>;
 				const auto coords = static_cast<const View*>(context)->read(index).coordinates();
 				// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
-				return {coords[0], coords[1], coords[2]};
+				std::array<T, N> result{};
+				for (std::size_t k = 0; k < N; ++k)
+					result.at(k) = coords.at({k});
+				return result;
 			};
 		}
 		return result;
 	}
 
-	template <typename T, typename Frame, geometry::SpatialRole Role>
-	[[nodiscard]] auto prepare_output(const geometry::SpatialSetView<T, Frame, Role>& view) noexcept -> WriteBuffer<T>
+	template <typename T, typename Frame, geometry::SpatialRole Role, std::size_t N>
+	[[nodiscard]] auto prepare_output(const geometry::SpatialSetView<T, Frame, Role, N>& view) noexcept
+		-> WriteBuffer<T, N>
 	{
-		WriteBuffer<T> result;
+		WriteBuffer<T, N> result;
 		result.size = view.size();
 		if (const auto* channels = view.soa())
 		{
@@ -78,12 +82,14 @@ namespace almond::math::batch::detail
 		{
 			result.memory.front() = address_region(*view.aos());
 			result.context = &view;
-			result.write_object = [](const void* context, std::size_t index, const std::array<T, 3>& coords) noexcept
+			result.write_object = [](const void* context, std::size_t index, const std::array<T, N>& coords) noexcept
 			{
-				using View = geometry::SpatialSetView<T, Frame, Role>;
+				using View = geometry::SpatialSetView<T, Frame, Role, N>;
 				using Value = View::value_type;
-				static_cast<const View*>(context)->write(
-					index, Value{linalg::make_vec<T, Frame>(coords.front(), std::get<1>(coords), coords.back())});
+				linalg::Vec<T, N, Frame> point;
+				for (std::size_t i = 0; i < N; ++i)
+					point.at({i}) = coords.at(i);
+				static_cast<const View*>(context)->write(index, Value{point});
 			};
 		}
 		return result;

@@ -86,6 +86,13 @@ namespace almond::math
 	struct coefficient_traits<numbers::Extension<B, S>>
 	{
 		using storage_type = numbers::Extension<B, S>;
+		static constexpr bool commutative = CommutativeCoefficient<B>;
+		static constexpr auto divide_by_count(const storage_type& value, std::size_t count) noexcept -> storage_type
+		requires AverageCoefficient<B>
+		{
+			return {coefficient_traits<B>::divide_by_count(value.real, count),
+			        coefficient_traits<B>::divide_by_count(value.imaginary, count)};
+		}
 		static constexpr bool smooth =
 			S == 0 && (detail::SupportedCoefficient<B> || requires { requires coefficient_traits<B>::smooth; });
 		static constexpr auto zero() noexcept -> storage_type

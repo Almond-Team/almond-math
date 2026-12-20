@@ -1,6 +1,7 @@
 #pragma once
 
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <type_traits>
 
@@ -32,6 +33,12 @@ namespace almond::math
 	struct coefficient_traits<T>
 	{
 		using storage_type = T;
+		static constexpr bool commutative = true;
+		/// The caller supplies the positive number of terms in a normalized projection.
+		[[nodiscard]] static constexpr auto divide_by_count(T value, std::size_t count) noexcept -> T
+		{
+			return value / static_cast<T>(count);
+		}
 		[[nodiscard]] static constexpr auto conjugate(T x) noexcept -> T
 		{
 			return x;
@@ -98,5 +105,17 @@ namespace almond::math
 		} noexcept -> std::same_as<T>;
 	};
 	template <typename T>
-	concept LinearCoefficient = ZeroCoefficient<T> && AdditiveCoefficient<T> && MultiplicativeCoefficient<T>;
+	concept ContractionCoefficient = AdditiveCoefficient<T> && MultiplicativeCoefficient<T>;
+	template <typename T>
+	concept LinearCoefficient = ZeroCoefficient<T> && ContractionCoefficient<T>;
+	/// An algebraic law, independent of the existence of operator* or a total order.
+	template <typename T>
+	concept CommutativeCoefficient =
+		MultiplicativeCoefficient<T> && requires { requires coefficient_traits<T>::commutative; };
+	template <typename T>
+	concept AverageCoefficient = AdditiveCoefficient<T> && requires(T value, std::size_t count) {
+		{
+			coefficient_traits<T>::divide_by_count(value, count)
+		} noexcept -> std::same_as<T>;
+	};
 } // namespace almond::math

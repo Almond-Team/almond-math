@@ -38,6 +38,20 @@ auto main() -> int
 {
 	using namespace almond::math::tests;
 	return run_cases({
+		{algebra_layout, "algebra_layout checks failed.\n"},
+		{prepared_batch, "prepared_batch checks failed.\n"},
+		{skinning, "skinning checks failed.\n"},
+		{pose_camera, "pose_camera checks failed.\n"},
+		{lie_ad, "lie_ad checks failed.\n"},
+		{forms_ad, "forms_ad checks failed.\n"},
+		{tensor_ad, "tensor_ad checks failed.\n"},
+		{lie_calculus, "lie_calculus checks failed.\n"},
+		{lie_algebras, "lie_algebras checks failed.\n"},
+		{lie_groups, "lie_groups checks failed.\n"},
+		{subspaces, "subspaces checks failed.\n"},
+		{exterior_algebra, "exterior_algebra checks failed.\n"},
+		{factorizations, "factorizations checks failed.\n"},
+		{algebra_cases, "algebra_cases checks failed.\n"},
 		{differentiation_cases, "differentiation_cases checks failed.\n"},
 		{planar_numbers, "planar_numbers checks failed.\n"},
 		{quaternion_numbers, "quaternion_numbers checks failed.\n"},

@@ -241,7 +241,9 @@ namespace almond::math::interop::spirv
 		auto size = block.size;
 		for (const auto& f : block.members)
 		{
-			auto child = required_bytes(f, count, available);
+			// Members describe one element, even when the runtime array is empty.
+			const auto capacity = block.length == gpu::Length::runtime ? block.array_stride.value_or(0) : available;
+			auto child = required_bytes(f, count, capacity);
 			if (!child)
 				return std::unexpected(child.error());
 			if (*child > std::numeric_limits<std::size_t>::max() - f.offset)
@@ -252,6 +254,8 @@ namespace almond::math::interop::spirv
 		{
 			if (!block.array_stride || !*block.array_stride)
 				return std::unexpected(Error::unresolved);
+			if (size > *block.array_stride)
+				return std::unexpected(Error::insufficient);
 			if (count > std::numeric_limits<std::size_t>::max() / *block.array_stride)
 				return std::unexpected(Error::overflow);
 			size = count * *block.array_stride;

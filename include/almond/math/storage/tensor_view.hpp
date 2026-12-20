@@ -14,6 +14,24 @@
 
 namespace almond::math
 {
+	namespace detail
+	{
+		template <std::size_t Rank, std::size_t... Axes>
+		consteval auto permutation() -> bool
+		{
+			if constexpr (sizeof...(Axes) != Rank || ((Axes >= Rank) || ...))
+				return false;
+			std::array<bool, Rank> seen{};
+			for (const auto axis : Index<sizeof...(Axes)>{Axes...})
+			{
+				if (seen.at(axis))
+					return false;
+				seen.at(axis) = true;
+			}
+			return true;
+		}
+	} // namespace detail
+
 	/// Borrows a buffer with strides measured in elements and a stable caller-owned lifetime.
 	template <typename T, std::size_t Rank>
 	class TensorView
@@ -110,6 +128,35 @@ namespace almond::math
 			return TensorView{buffer_.subspan(offset), extents, strides};
 		}
 
+		/// The original bounds and uniqueness proof survives reordering and fixing axes.
+		template <std::size_t... Axes>
+		requires(detail::permutation<Rank, Axes...>())
+		[[nodiscard]] constexpr auto permute() const noexcept -> TensorView
+		{
+			return TensorView{buffer_, {extents_.at(Axes)...}, {strides_.at(Axes)...}};
+		}
+
+		template <std::size_t Axis>
+		requires(Axis < Rank)
+		[[nodiscard]] constexpr auto fix(std::size_t position) const noexcept
+		{
+			using Result = std::expected<TensorView<T, Rank - 1>, ViewError>;
+			if (position >= extents_.at(Axis))
+				return Result{std::unexpected(ViewError::invalid_index)};
+			Index<Rank - 1> extents{}, strides{};
+			for (std::size_t i = 0; i < Rank; ++i)
+			{
+				if (i == Axis)
+					continue;
+				const auto j = i < Axis ? i : i - 1;
+				extents.at(j) = extents_.at(i);
+				strides.at(j) = strides_.at(i);
+			}
+			const bool empty = std::ranges::find(extents, 0) != extents.end();
+			return Result{
+				TensorView<T, Rank - 1>{buffer_.subspan(empty ? 0 : position * strides_.at(Axis)), extents, strides}};
+		}
+
 		[[nodiscard]] constexpr auto at(const Index<Rank>& index) const noexcept -> T&
 		{
 			std::size_t offset = 0;
@@ -132,6 +179,9 @@ namespace almond::math
 		}
 
 	private:
+		template <typename, std::size_t>
+		friend class TensorView;
+
 		constexpr TensorView(std::span<T> buffer, Index<Rank> extents, Index<Rank> strides) noexcept
 			: buffer_{buffer}, extents_{extents}, strides_{strides}
 		{}

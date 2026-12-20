@@ -16,5 +16,10 @@ namespace almond::math
 		at_infinity,
 		total_internal_reflection,
 		zero_divisor,
+		no_convergence,
+		unavailable,
+		imaginary,
+		branch_cut,
+		wrong_component,
 	};
 } // namespace almond::math

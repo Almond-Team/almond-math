@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstddef>
@@ -76,6 +77,18 @@ namespace almond::math::ga::detail
 	{
 		std::array<std::size_t, Capacity> masks{};
 		std::size_t size{};
+		constexpr auto insert(std::size_t mask) noexcept -> void
+		{
+			std::size_t i{};
+			while (i < size && masks.at(i) < mask)
+				++i;
+			if (i < size && masks.at(i) == mask)
+				return;
+			for (auto j = size; j > i; --j)
+				masks.at(j) = masks.at(j - 1);
+			masks.at(i) = mask;
+			++size;
+		}
 	};
 
 	template <CliffordAlgebra Algebra>
@@ -117,7 +130,8 @@ namespace almond::math::ga::detail
 	consteval auto sparse_product_plan()
 	{
 		using Algebra = Left::algebra_type;
-		constexpr auto capacity = algebra_traits<Algebra>::blade_count;
+		constexpr auto capacity =
+			std::min(algebra_traits<Algebra>::blade_count, Left::support.size() * Right::support.size());
 		struct Plan
 		{
 			SupportPlan<capacity> support;
@@ -125,7 +139,7 @@ namespace almond::math::ga::detail
 			std::size_t size{};
 		};
 		Plan result;
-		std::array<bool, capacity> used{};
+
 		for (std::size_t left = 0; left < Left::support.size(); ++left)
 		{
 			for (std::size_t right = 0; right < Right::support.size(); ++right)
@@ -133,25 +147,18 @@ namespace almond::math::ga::detail
 				const auto term = blade_product<Algebra, Operation>(Left::support.at(left), Right::support.at(right));
 				if (term.weight != 0)
 				{
-					used.at(term.mask) = true;
+					result.support.insert(term.mask);
 					result.terms.at(result.size++) = {left, right, term.mask, term.weight};
 				}
 			}
 		}
-		result.support = support_if<Algebra>(
-			[&used](std::size_t mask)
-			{
-				return used.at(mask);
-			});
-		std::array<std::size_t, capacity> slots{};
-		for (std::size_t output = 0; output < result.support.size; ++output)
+		for (std::size_t i = 0; i < result.size; ++i)
 		{
-			slots.at(result.support.masks.at(output)) = output;
-		}
-		for (std::size_t entry = 0; entry < result.size; ++entry)
-		{
-			auto& term = result.terms.at(entry);
-			term.output = slots.at(term.output);
+			auto& output = result.terms.at(i).output;
+			std::size_t slot = 0;
+			while (result.support.masks.at(slot) != output)
+				++slot;
+			output = slot;
 		}
 		return result;
 	}
@@ -208,11 +215,13 @@ namespace almond::math::ga
 	[[nodiscard]] constexpr auto operator+(const SparseMV<Algebra, T, Left...>& lhs,
 	                                       const SparseMV<Algebra, T, Right...>& rhs) noexcept
 	{
-		constexpr auto support = detail::support_if<Algebra>(
-			[](std::size_t mask)
-			{
-				return ((mask == Left) || ...) || ((mask == Right) || ...);
-			});
+		constexpr auto support = []
+		{
+			detail::SupportPlan<sizeof...(Left) + sizeof...(Right)> plan;
+			(plan.insert(Left), ...);
+			(plan.insert(Right), ...);
+			return plan;
+		}();
 		using Result = typename detail::ResultFor<Algebra, T, support>::type;
 		Result result;
 		for (std::size_t index = 0; index < Result::support.size(); ++index)
@@ -228,11 +237,14 @@ namespace almond::math::ga
 	requires(K <= algebra_traits<Algebra>::vector_dimension)
 	[[nodiscard]] constexpr auto grade(const SparseMV<Algebra, T, Blades...>& value) noexcept
 	{
-		constexpr auto support = detail::support_if<Algebra>(
-			[](std::size_t mask)
-			{
-				return (((mask == Blades) || ...)) && algebra_traits<Algebra>::blade_grade(mask) == K;
-			});
+		constexpr auto support = []
+		{
+			detail::SupportPlan<sizeof...(Blades)> plan;
+			for (auto mask : SparseMV<Algebra, T, Blades...>::support)
+				if (algebra_traits<Algebra>::blade_grade(mask) == K)
+					plan.masks.at(plan.size++) = mask;
+			return plan;
+		}();
 		using Result = typename detail::ResultFor<Algebra, T, support>::type;
 		Result result;
 		for (std::size_t index = 0; index < Result::support.size(); ++index)

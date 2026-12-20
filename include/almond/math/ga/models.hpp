@@ -8,21 +8,34 @@
 
 namespace almond::math::ga
 {
-	struct Pga3Basis
+	/// Geometry model dimensions can differ from the length of the orthogonal basis.
+	template <std::size_t EuclideanDimension, int... Squares>
+	requires(EuclideanDimension > 0 && EuclideanDimension <= sizeof...(Squares) &&
+	         requires { typename DiagonalMetric<Squares...>; })
+	struct ModelBasis : DiagonalMetric<Squares...>
 	{
-		/// e0, e1, e2, e3.
-		static constexpr std::array entries{0, 1, 1, 1};
+		using metric = DiagonalMetric<Squares...>;
+		static constexpr auto euclidean_dimension = EuclideanDimension;
 	};
-
-	struct Cga3Basis
-	{
-		/// e1, e2, e3, e+, e-.
-		static constexpr std::array entries{1, 1, 1, 1, -1};
-	};
+	struct Pga3Basis : ModelBasis<3, 0, 1, 1, 1> {};
+	struct Cga3Basis : ModelBasis<3, 1, 1, 1, 1, -1> {};
 
 	template <typename Basis, typename Frame>
-	requires(std::same_as<Basis, Pga3Basis> || std::same_as<Basis, Cga3Basis>)
+	requires(detail::is_diagonal_metric<typename Basis::metric> && std::derived_from<Basis, typename Basis::metric> &&
+	         Basis::entries == Basis::metric::entries && Basis::euclidean_dimension > 0 &&
+	         Basis::euclidean_dimension <= Basis::entries.size())
 	struct OrderedCliffordSpace {};
+
+	struct Pga2Basis : ModelBasis<2, 0, 1, 1> {};
+	struct Cga2Basis : ModelBasis<2, 1, 1, 1, -1> {};
+	template <typename Frame = void>
+	using Ega2 = CliffordSpace<VectorSpace<2, Frame>, DiagonalMetric<1, 1>>;
+	template <typename Frame = void>
+	using Ega4 = CliffordSpace<VectorSpace<4, Frame>, DiagonalMetric<1, 1, 1, 1>>;
+	template <typename Frame = void>
+	using Pga2 = OrderedCliffordSpace<Pga2Basis, Frame>;
+	template <typename Frame = void>
+	using Cga2 = OrderedCliffordSpace<Cga2Basis, Frame>;
 
 	template <typename Frame = void>
 	using Ega3 = CliffordSpace<VectorSpace<3, Frame>, DiagonalMetric<1, 1, 1>>;
@@ -43,7 +56,7 @@ namespace almond::math
 	struct algebra_traits<ga::OrderedCliffordSpace<Basis, Frame>>
 	    : detail::CliffordBasisTraits<VectorSpace<Basis::entries.size(), Frame>, Basis>
 	{
-		using euclidean_space = VectorSpace<3, Frame>;
+		using euclidean_space = VectorSpace<Basis::euclidean_dimension, Frame>;
 	};
 
 	template <typename Basis, typename Frame>
