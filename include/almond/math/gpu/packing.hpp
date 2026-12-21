@@ -2,45 +2,17 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <expected>
 
 #include "almond/math/linalg/vector_ops.hpp"
+#include "almond/math/numbers/detail/compact_codec.hpp"
 
 namespace almond::math::gpu
 {
 	namespace packing_detail
 	{
-		constexpr auto half(float x) -> std::uint32_t
-		{
-			const auto u = std::bit_cast<std::uint32_t>(x);
-			const auto a = u & 0x7fffffffu, sign = (u >> 16) & 0x8000u;
-			if (a > 0x7f800000u)
-				return 0x7e00u;
-			if (a >= 0x477ff000u)
-				return sign | 0x7c00u;
-			const auto e = a >> 23;
-			if (e < 102)
-				return sign;
-			const auto shift = e < 113 ? 126 - e : 13;
-			const auto m = (a & 0x7fffffu) | 0x800000u;
-			auto q = m >> shift;
-			const auto halfway = 1u << (shift - 1), rest = m & ((1u << shift) - 1);
-			if (rest > halfway || (rest == halfway && (q & 1)))
-				++q;
-			return sign | (((std::max(e, 113u) - 113u) << 10) + q);
-		}
-		constexpr auto expand(std::uint32_t code) -> float
-		{
-			const auto s = (code & 0x8000u) << 16, e = (code >> 10) & 31, m = code & 1023;
-			if (e == 31)
-				return std::bit_cast<float>(m ? 0x7fc00000u : s | 0x7f800000u);
-			if (e == 0)
-				return std::bit_cast<float>(s | std::bit_cast<std::uint32_t>(float(m) * 0x1p-24f));
-			return std::bit_cast<float>(s | ((e + 112u) << 23) | (m << 13));
-		}
 		inline auto fold(std::array<float, 2> v) -> std::array<float, 2>
 		{
 			return {(1 - std::abs(v[1])) * (v[0] < 0 ? -1.f : 1.f), (1 - std::abs(v[0])) * (v[1] < 0 ? -1.f : 1.f)};
@@ -48,11 +20,28 @@ namespace almond::math::gpu
 	} // namespace packing_detail
 	[[nodiscard]] constexpr auto pack_half2x16(std::array<float, 2> v) -> std::uint32_t
 	{
-		return packing_detail::half(v.front()) | (packing_detail::half(v.back()) << 16);
+		return numbers::codec::encode_half(v.front()) | (numbers::codec::encode_half(v.back()) << 16);
 	}
 	[[nodiscard]] constexpr auto unpack_half2x16(std::uint32_t word) -> std::array<float, 2>
 	{
-		return {packing_detail::expand(word), packing_detail::expand(word >> 16)};
+		return {numbers::codec::decode_half(word), numbers::codec::decode_half(word >> 16)};
+	}
+	[[nodiscard]] constexpr auto pack_bfloat_bits2x16(std::array<std::uint16_t, 2> v) noexcept -> std::uint32_t
+	{
+		return v[0] | (std::uint32_t{v[1]} << 16);
+	}
+	[[nodiscard]] constexpr auto unpack_bfloat_bits2x16(std::uint32_t word) noexcept -> std::array<std::uint16_t, 2>
+	{
+		return {static_cast<std::uint16_t>(word), static_cast<std::uint16_t>(word >> 16)};
+	}
+	[[nodiscard]] constexpr auto pack_bfloat2x16(std::array<float, 2> v) noexcept -> std::uint32_t
+	{
+		return numbers::codec::encode_bfloat(v[0]) | (numbers::codec::encode_bfloat(v[1]) << 16);
+	}
+	[[nodiscard]] constexpr auto unpack_bfloat2x16(std::uint32_t word) noexcept -> std::array<float, 2>
+	{
+		const auto codes = unpack_bfloat_bits2x16(word);
+		return {numbers::codec::decode_bfloat(codes[0]), numbers::codec::decode_bfloat(codes[1])};
 	}
 	enum class Normalization
 	{

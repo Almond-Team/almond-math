@@ -101,6 +101,7 @@ namespace almond::math::tests
 	[[nodiscard]] auto batch_transforms() -> bool;
 	[[nodiscard]] auto batch_boundaries() -> bool;
 	[[nodiscard]] auto batch_numeric() -> bool;
+	[[nodiscard]] auto batch_sampling() -> bool;
 
 	[[nodiscard]] auto ga_differential() -> bool;
 	[[nodiscard]] auto ega3_consumer() -> bool;

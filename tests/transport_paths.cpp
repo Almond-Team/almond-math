@@ -44,6 +44,58 @@ namespace almond::math::tests
 		auto dy = local::direction<double, P::V>(1);
 		auto init = Path<P>{*P::Point::make({1}, {0}), dy, dx};
 		auto mid = change_chart(flat, pol, init).value();
+		PathOptions<double> adaptive{.2, 1.e-10, 4096, ode::Method::dopri5, 1.e-10};
+		auto unit = restrict_axes<1, 2>(c, *decltype(c)::Arguments::make({1}, {1}, {1}));
+		auto sphere = on_chart(unit);
+		Path<O> begin{p, a * 2., z * 2.};
+		auto quarter = geodesic(sphere, begin, pi / 2, adaptive);
+		auto basis = prepare_frame(unit, quarter.point).value().jacobian;
+		auto vector = linalg::apply(basis, quarter.velocity);
+		auto normal = linalg::apply(basis, quarter.transported);
+		auto position = unit.formula(quarter.point.components());
+		auto carried = parallel_transport(
+			sphere, begin,
+			[&](double t)
+			{
+				return std::pair{p.components() + a * (2 * t), a * 2.};
+			},
+			pi / 2, adaptive);
+		if (quarter.status != PathStatus::complete || carried.status != PathStatus::complete ||
+		    !(quarter.length_drift + carried.length_drift + quarter.local_error < 1.e-9) ||
+		    std::abs(position[1] - 1) + std::abs(vector[0] + 1) + std::abs(normal[2] - 1) > 1.e-9)
+			return false;
+		auto limited = adaptive;
+		limited.evaluations = 3;
+		auto partial = geodesic(pol, mid, 1., limited);
+		if (partial.status != PathStatus::budget || partial.evaluations != 3 || partial.parameter != 0 ||
+		    partial.accepted || partial.rejected != 1)
+			return false;
+		auto one_way = on_chart(chart<Cartesian<2>, 2>(cartesian<2>().formula));
+		auto missing = change_chart(flat, one_way, init);
+		if (missing || missing.error() != NumericError::unavailable)
+			return false;
+		auto bounded = on_chart(chart<Cartesian<2>, 2>(cartesian<2>().formula, cartesian<2>().inverse_formula,
+		                                               [](const auto& y)
+		                                               {
+														   return y[1] < .5;
+													   }));
+		auto start_patch = change_chart(flat, bounded, init);
+		if (!start_patch)
+			return false;
+		auto edge = geodesic(bounded, *start_patch, 1., adaptive);
+		if (edge.status != PathStatus::boundary || edge.parameter >= .5 || .5 - edge.parameter > 1.e-7 ||
+		    !edge.rejected)
+			return false;
+		auto restart = change_chart(bounded, flat, edge);
+		if (!restart)
+			return false;
+		auto joined = geodesic(flat, *restart, 1., adaptive);
+		if (joined.status != PathStatus::complete ||
+		    joined.evaluations - edge.evaluations != 7 * (joined.accepted - edge.accepted) ||
+		    std::abs(joined.point.components()[1] - 1) + std::abs(joined.velocity[1] - 1) +
+		            std::abs(joined.transported[0] - 1) >
+		        1e-8)
+			return false;
 		auto out = change_chart(pol, flat, geodesic(pol, mid, 1.)).value();
 		return std::abs(out.transported[0] - 1) < 1e-8 && std::abs(out.point.components()[1] - 1) < 1e-8;
 	}

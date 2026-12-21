@@ -45,7 +45,7 @@ foreach($key in $manifest.results.Keys){
     $hash=(Get-FileHash "$Package/$name").Hash
     if($hash -ne $manifest.results[$key].hashes['client.spv']) {throw "$key invalid hash"}
     $shaders[$name]=$hash
-    if($name.EndsWith('/numeric.spv')){
+    if($name.EndsWith('/numeric.spv') -or $name.EndsWith('/foundations.spv')){
         $asm=& $dis "$Package/$name"
         if ($LASTEXITCODE) {throw "Disassembly failed for $name"}
         $fp[$name]=[ordered]@{
@@ -80,11 +80,12 @@ $errors=Get-Content -LiteralPath "$base.stderr" -Raw
 $status=if ($rc) {'failed'} elseif ($Offline) {'offline'} elseif ($device -and $lines[-1] -eq "completed`thardware") {'hardware'} else {'incomplete'}
 $sections=[ordered]@{
     numeric=@('numeric','shapes')
+    foundations=@('foundations','volume')
     linalg=@('linalg','matrix')
     transforms=@('transforms')
     camera=@('camera','camera_diff')
     color=@('color')
-    packing=@('packing','half')
+    packing=@('packing','half','compact')
     geometry=@('geometry')
     sampling=@('samples','samples32','blue','variation')
     ga=@('ga')
@@ -116,6 +117,16 @@ foreach($section in $sections.Keys) {
     })
     $coverage[$section]=@{missing=$missing; complete=(!$rc -and !$missing.Count -and $status -eq 'hardware')}
     if ($status -eq 'hardware' -and $missing.Count) { $status='incomplete' }
+}
+$foundations=$null
+$foundationError=$null
+if ($status -eq 'hardware') {
+    try { $foundations=& "$PSScriptRoot/check-foundations.ps1" -Lines $lines }
+    catch {
+        $foundationError=$_.Exception.Message
+        $status='incomplete'
+        $coverage.foundations.complete=$false
+    }
 }
 $algebra=$null
 $algebraError=$null
@@ -160,11 +171,12 @@ if ($MeasureXYZ -and !$rc -and $offlinePassed) {
     }
 }
 $report=[ordered]@{
+    foundations=$foundations; foundationError=$foundationError
     algebra=$algebra; algebraError=$algebraError
     cameraDifferentiation=$diff; cameraDifferentiationError=$diffError
     xyz=@($lines -match '^xyz\s'); xyzError=$xyzError
     coverage=$coverage; timestampsDisabled=[bool]$NoTimestamps; measurements=$measures
-    fp=$fp; observations=@($lines -match '^(fp32-|max-estimate-error)')
+    fp=$fp; observations=@($lines -match '^(fp32-|compact-|max-estimate-error)')
     stages=@{build='verified-hashes'; offline=$offlinePassed; deviceSelected=[bool]$device; missingCopies=$missingCopies
         requests=@($lines -match '^request\s').Count; empty=@($lines -match '^empty\s').Count; dispatches=$sent.Count}
     unavailable=@($lines -match 'unavailable' | Select-Object -Unique)
@@ -180,4 +192,4 @@ $report=[ordered]@{
 }
 $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$base.json"
 Write-Host "$status $($report.cases) cases $base.json"
-if ($rc -or $status -eq 'incomplete') { throw "$status $algebraError $diffError $xyzError $errors $($report.failures)" }
+if ($rc -or $status -eq 'incomplete') { throw "$status $foundationError $algebraError $diffError $xyzError $errors $($report.failures)" }

@@ -213,6 +213,26 @@ namespace gpu_tests
 					std::cout << "fp32-capabilities\t" << fp.shaderSignedZeroInfNanPreserveFloat32 << '\t'
 					          << fp.shaderDenormPreserveFloat32 << '\t' << fp.shaderDenormFlushToZeroFloat32 << '\t'
 					          << fp.shaderRoundingModeRTEFloat32 << "\n";
+					VkPhysicalDeviceShaderFloat16Int8Features half{
+						VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES};
+					VkPhysicalDevice16BitStorageFeatures storage{
+						VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES, &half};
+					VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &storage};
+#if defined(VK_KHR_shader_bfloat16)
+					VkPhysicalDeviceShaderBfloat16FeaturesKHR bf{
+						VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_BFLOAT16_FEATURES_KHR};
+					half.pNext = &bf;
+#endif
+					vkGetPhysicalDeviceFeatures2(candidate, &features);
+					std::cout << "compact-features\tstorage16=" << storage.storageBuffer16BitAccess
+					          << "\tfp16=" << half.shaderFloat16 << "\tbf16="
+#if defined(VK_KHR_shader_bfloat16)
+					          << bf.shaderBFloat16Type
+#else
+					          << "unknown-sdk"
+#endif
+					          << "\tpreserve16=" << fp.shaderDenormPreserveFloat16
+					          << "\tflush16=" << fp.shaderDenormFlushToZeroFloat16 << "\tnative-test=not-run\n";
 					break;
 				}
 				if (physical)

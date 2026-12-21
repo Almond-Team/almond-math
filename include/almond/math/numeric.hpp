@@ -11,6 +11,7 @@
 #include <optional>
 #include <utility>
 
+#include "almond/math/core/conversion.hpp"
 #include "almond/math/core/detail/logical_indices.hpp"
 #include "almond/math/core/element.hpp"
 #include "almond/math/core/numeric_error.hpp"
@@ -378,13 +379,6 @@ namespace almond::math::numeric
 												  }>
 		remap_clamped;
 
-	template <std::size_t Rank>
-	struct CoefficientError
-	{
-		NumericError error;
-		Index<Rank> index;
-	};
-
 	namespace scalar_detail
 	{
 		template <auto Function, auto Domain, bool Integral = false>
@@ -699,6 +693,46 @@ namespace almond::math::numeric
 						});
 		}
 	} // namespace reduction_detail
+
+	/// Sum in logical order. Conversion to A must preserve the computation type's range and precision.
+	template <typename A, reduction_detail::IndexedRange Range>
+	requires AccumulatesInto<reduction_detail::Coefficient<Range>, A>
+	[[nodiscard]] constexpr auto sum_as(const Range& range) -> A
+	{
+		using C = compute_t<reduction_detail::Coefficient<Range>>;
+		return reduction_detail::fold(range, coefficient_traits<A>::zero(),
+		                              [](A total, const auto& value)
+		                              {
+										  return total + A{static_cast<C>(value)};
+									  });
+	}
+
+	/// Promote both inputs before multiplication. Only vectors in the same Euclidean space participate.
+	template <typename A, typename Space, typename T>
+	requires detail::is_vector_space<Space> && AccumulatesInto<T, A> && MultiplicativeCoefficient<A>
+	[[nodiscard]] constexpr auto dot_as(const Element<Space, T>& lhs, const Element<Space, T>& rhs) -> A
+	{
+		using C = compute_t<T>;
+		A result = coefficient_traits<A>::zero();
+		for (std::size_t i = 0; i < space_traits<Space>::dimension; ++i)
+			result = result + A{static_cast<C>(lhs[i])} * A{static_cast<C>(rhs[i])};
+		return result;
+	}
+
+	template <reduction_detail::IndexedRange Range>
+	requires AccumulatesInto<reduction_detail::Coefficient<Range>, accumulator_t<reduction_detail::Coefficient<Range>>>
+	[[nodiscard]] constexpr auto sum_wide(const Range& range)
+	{
+		return sum_as<accumulator_t<reduction_detail::Coefficient<Range>>>(range);
+	}
+
+	template <typename Space, typename T>
+	requires detail::is_vector_space<Space> && AccumulatesInto<T, accumulator_t<T>> &&
+	         MultiplicativeCoefficient<accumulator_t<T>>
+	[[nodiscard]] constexpr auto dot_wide(const Element<Space, T>& lhs, const Element<Space, T>& rhs)
+	{
+		return dot_as<accumulator_t<T>>(lhs, rhs);
+	}
 
 	template <reduction_detail::IndexedRange Range, typename Predicate>
 	[[nodiscard]] constexpr auto first_of(const Range& range, Predicate predicate)

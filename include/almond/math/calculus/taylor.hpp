@@ -3,6 +3,8 @@
 #include <cmath>
 
 #include "almond/math/calculus/higher.hpp"
+#include "almond/math/polynomial/arithmetic.hpp"
+#include "almond/math/polynomial/evaluate.hpp"
 
 namespace almond::math::calculus
 {
@@ -44,9 +46,7 @@ namespace almond::math::calculus
 		friend auto operator*(const Taylor& a, const Taylor& b) noexcept -> Taylor
 		{
 			Taylor r;
-			for (std::size_t n = 0; n <= K; ++n)
-				for (std::size_t i = 0; i <= n; ++i)
-					r[n] += a[i] * b[n - i];
+			polynomial::algebra::convolve(r.coefficients, a.coefficients, b.coefficients);
 			return r;
 		}
 		friend auto operator*(const Taylor& a, T k) noexcept -> Taylor
@@ -180,13 +180,12 @@ namespace almond::math::calculus
 		}
 		[[nodiscard]] auto evaluate(T step) const -> Y
 		{
-			return ad::map(coefficients[K],
-			               [&](T c, std::size_t i)
-			               {
-							   for (std::size_t k = K; k > 0; --k)
-								   c = c * step + ad::entry(coefficients[k - 1], i);
-							   return c;
-						   });
+			return polynomial::algebra::horner_impl<polynomial::Fusion::ordinary>(coefficients, step);
+		}
+		/// The variable is the displacement along the original direction.
+		[[nodiscard]] auto local_polynomial() const -> polynomial::Polynomial<Y, K>
+		{
+			return polynomial::Polynomial<Y, K>{coefficients};
 		}
 	};
 	template <std::size_t K, typename F, typename... X>
@@ -219,5 +218,19 @@ namespace almond::math::calculus
 	auto maclaurin(F&& f, const Direction<X...>& v)
 	{
 		return taylor<K>(f, Arguments<X...>{}, v);
+	}
+	template <std::size_t K, polynomial::Power P>
+	[[nodiscard]] auto truncate(const P& p) -> Series<typename P::value_type, K>
+	{
+		Series<typename P::value_type, K> result{};
+		for (std::size_t i = 0; i < std::min(K + 1, p.size()); ++i)
+			result.coefficients[i] = p[i];
+		return result;
+	}
+	template <std::size_t K, typename Y, std::size_t N>
+	requires(K <= N)
+	[[nodiscard]] auto truncate(const Series<Y, N>& s) -> Series<Y, K>
+	{
+		return truncate<K>(s.local_polynomial());
 	}
 } // namespace almond::math::calculus

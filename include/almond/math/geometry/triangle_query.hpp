@@ -1,6 +1,7 @@
 #pragma once
 
 #include "almond/math/geometry/detail/determinant.hpp"
+#include "almond/math/geometry/detail/orientation.hpp"
 #include "almond/math/geometry/queries.hpp"
 
 namespace almond::math::geometry
@@ -14,13 +15,13 @@ namespace almond::math::geometry
 
 	namespace predicate_detail
 	{
-		template <typename A, typename B>
-		[[nodiscard]] auto difference(const A& first, const B& second) noexcept -> Difference3
+		template <std::size_t D = 3, typename A, typename B>
+		[[nodiscard]] auto difference(const A& first, const B& second) noexcept -> std::array<Difference, D>
 		{
-			Difference3 values{};
-			for (std::size_t i = 0; i < 3; ++i)
+			std::array<Difference, D> values{};
+			for (std::size_t i = 0; i < D; ++i)
 			{
-				values.at(i) = {static_cast<double>(first.at({i})), static_cast<double>(second.at({i}))};
+				values.at(i) = {original(first.at({i})), original(second.at({i}))};
 			}
 			return values;
 		}
@@ -36,22 +37,21 @@ namespace almond::math::geometry
 			return std::unexpected(NumericError::non_finite);
 		}
 		using namespace predicate_detail;
-		const auto result =
-			triple(difference(b.coordinates(), a.coordinates()), difference(c.coordinates(), a.coordinates()),
-			       difference(d.coordinates(), a.coordinates()));
-		return static_cast<Orientation>(result.sign());
+		const OrientationInput<3> matrix{difference(b.coordinates(), a.coordinates()),
+		                                 difference(c.coordinates(), a.coordinates()),
+		                                 difference(d.coordinates(), a.coordinates())};
+		return static_cast<Orientation>(adaptive_sign(matrix).sign);
 	}
 
 	template <detail::SupportedCoefficient T, typename Tag>
 	[[nodiscard]] auto orientation(const linalg::Vec2<T, Tag>& a, const linalg::Vec2<T, Tag>& b,
 	                               const linalg::Vec2<T, Tag>& c) noexcept -> std::expected<Orientation, NumericError>
 	{
-		const auto lift = [](const auto& value)
-		{
-			return Point<T, Tag>{linalg::make_vec<T, Tag>(value.at({0}), value.at({1}), T{})};
-		};
-		const auto normal = Point<T, Tag>{linalg::make_vec<T, Tag>(a.at({0}), a.at({1}), T{1})};
-		return orientation(lift(a), lift(b), lift(c), normal);
+		if (!detail::finite(a) || !detail::finite(b) || !detail::finite(c))
+			return std::unexpected(NumericError::non_finite);
+		using namespace predicate_detail;
+		const OrientationInput<2> matrix{difference<2>(b, a), difference<2>(c, a)};
+		return static_cast<Orientation>(adaptive_sign(matrix).sign);
 	}
 
 	enum class FaceCull

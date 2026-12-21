@@ -1,5 +1,6 @@
 #pragma once
 #include "almond/math/calculus/connection.hpp"
+#include "almond/math/calculus/ode/integrate.hpp"
 #include "almond/math/coordinates/atlas.hpp"
 namespace almond::math::calculus
 {
@@ -18,6 +19,9 @@ namespace almond::math::calculus
 	{
 		T step = T(0.1), tolerance = std::pow(std::numeric_limits<T>::epsilon(), T(.65));
 		std::size_t trials = 4096;
+		ode::Method method = ode::Method::rk4_halves;
+		T relative{};
+		std::size_t evaluations = std::numeric_limits<std::size_t>::max();
 	};
 	template <class Op>
 	struct Path
@@ -29,25 +33,11 @@ namespace almond::math::calculus
 		T parameter{}, error{}, length_drift{};
 		PathStatus status = PathStatus::complete;
 		std::size_t trials{};
+		std::size_t accepted{}, rejected{}, evaluations{};
+		T local_error{};
 	};
 	namespace paths
 	{
-		template <class T, class State, class RHS>
-		auto rk4(T t, const State& y, T h, const RHS& rhs)
-		{
-			auto add = [&](const State& k, T s)
-			{
-				return State{y[0] + k[0] * s, y[1] + k[1] * s, y[2] + k[2] * s};
-			};
-			auto a = rhs(t, y);
-			auto b = rhs(t + h / 2, add(a, h / 2));
-			auto c = rhs(t + h / 2, add(b, h / 2));
-			auto d = rhs(t + h, add(c, h));
-			State result = y;
-			for (std::size_t i = 0; i < 3; ++i)
-				result[i] += (a[i] + (b[i] + c[i]) * T(2) + d[i]) * (h / T(6));
-			return result;
-		}
 		template <class Op, class Curve>
 		auto integrate(const Op& op, Path<Op> r, typename Op::T end, PathOptions<typename Op::T> opt,
 		               const Curve& curve)
@@ -55,8 +45,9 @@ namespace almond::math::calculus
 			using T = typename Op::T;
 			using V = typename Path<Op>::Vector;
 			using State = std::array<V, 3>;
-			if (!(opt.step > 0 && opt.tolerance > 0) || !std::isfinite(opt.step + opt.tolerance) ||
-			    !std::isfinite(end - r.parameter))
+			if ((opt.method != ode::Method::dopri5 && opt.method != ode::Method::rk4_halves) ||
+			    !std::isfinite(opt.relative) || opt.relative < 0 || !(opt.step > 0 && opt.tolerance > 0) ||
+			    !std::isfinite(opt.step + opt.tolerance) || !std::isfinite(end - r.parameter))
 			{
 				r.status = PathStatus::invalid;
 				return r;
@@ -77,6 +68,9 @@ namespace almond::math::calculus
 			};
 			auto rhs = [&](T t, const State& input)
 			{
+				if (r.evaluations >= opt.evaluations)
+					throw ode::implementation::Stop{ode::Status::budget};
+				++r.evaluations;
 				auto [x, v, w] = project(t, input);
 				auto g = christoffel(op, x);
 				V dv, dw;
@@ -140,19 +134,31 @@ namespace almond::math::calculus
 				}
 				try
 				{
-					auto full = project(t + h, rk4(t, state, h, rhs));
-					auto mid = rk4(t, state, h / 2, rhs);
-					auto fine = project(t + h, rk4(t + h / 2, mid, h / 2, rhs));
+					auto trial = ode::step(opt.method, t, state, h, rhs);
+					auto fine = project(last ? end : t + h, trial.value);
 					auto drift = std::abs(length(fine) - initial);
-					T err{};
-					for (std::size_t i = 0; i < 3; ++i)
-						for (std::size_t j = 0; j < Op::n; ++j)
-							err = std::max(err, std::abs(fine[i][j] - full[i][j]) / 15);
-					if (err > opt.tolerance)
+					if constexpr (!std::same_as<Curve, std::nullptr_t>)
 					{
-						h /= 2;
+						trial.defect[0] = {};
+						trial.defect[1] = {};
+					}
+					T err = ode::Linear::norm(trial.defect);
+					T scale =
+						opt.tolerance + opt.relative * std::max(ode::Linear::norm(state), ode::Linear::norm(fine));
+					if (!std::isfinite(err) || !std::isfinite(scale))
+						throw local::Failure{NumericError::non_finite};
+					r.local_error = err;
+					T factor = opt.method == ode::Method::rk4_halves ? (err > scale      ? T(.5) :
+					                                                    err < scale / 32 ? T(2) :
+					                                                                       T(1)) :
+					                                                   ode::Controller{}(err / scale);
+					if (err > scale)
+					{
+						++r.rejected;
+						h *= factor;
 						continue;
 					}
+					++r.accepted;
 					state = fine;
 					r.parameter = last ? end : t + h;
 					r.point = *Op::Point::from_components(fine[0]);
@@ -160,11 +166,17 @@ namespace almond::math::calculus
 					r.transported = fine[2];
 					r.error += err;
 					r.length_drift = std::max(r.length_drift, drift);
-					if (err < opt.tolerance / 32)
-						h *= 2;
+					h *= factor;
+				}
+				catch (ode::implementation::Stop)
+				{
+					++r.rejected;
+					r.status = PathStatus::budget;
+					break;
 				}
 				catch (const local::Failure& e)
 				{
+					++r.rejected;
 					r.status = classify(e.reason);
 					if (r.status == PathStatus::non_finite || std::abs(h) <= opt.tolerance)
 						break;
@@ -193,7 +205,8 @@ namespace almond::math::calculus
 		auto f = coordinates::transition(from.chart(), to.chart(), r.point);
 		if (!f)
 			return std::unexpected(f.error());
-		return Path<B>{f->point, f->push(r.velocity), f->push(r.transported), r.parameter,
-		               r.error,  r.length_drift,      PathStatus::complete,   r.trials};
+		return Path<B>{f->point,   f->push(r.velocity), f->push(r.transported), r.parameter,
+		               r.error,    r.length_drift,      PathStatus::complete,   r.trials,
+		               r.accepted, r.rejected,          r.evaluations,          r.local_error};
 	}
 } // namespace almond::math::calculus

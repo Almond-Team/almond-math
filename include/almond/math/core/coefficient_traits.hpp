@@ -23,16 +23,23 @@ namespace almond::math
 		                           (requires { typename coefficient_traits<T>::storage_type; } &&
 		                            std::same_as<typename coefficient_traits<T>::storage_type, T> &&
 		                            std::is_nothrow_default_constructible_v<T> &&
-		                            std::is_nothrow_copy_constructible_v<T> && std::is_nothrow_copy_assignable_v<T>);
+		                            std::is_nothrow_copy_constructible_v<T> && std::is_nothrow_copy_assignable_v<T> &&
+		                            std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_assignable_v<T>);
 
 		template <typename T>
 		concept StorageCoefficient = ValueCoefficient<T> || IntegralCoefficient<T>;
+
+		template <typename T>
+		concept SmoothCoefficient =
+			SupportedCoefficient<T> || (ValueCoefficient<T> && requires { requires coefficient_traits<T>::smooth; });
 	} // namespace detail
 
 	template <detail::SupportedCoefficient T>
 	struct coefficient_traits<T>
 	{
 		using storage_type = T;
+		using compute_type = T;
+		using accumulator_type = T;
 		static constexpr bool commutative = true;
 		/// The caller supplies the positive number of terms in a normalized projection.
 		[[nodiscard]] static constexpr auto divide_by_count(T value, std::size_t count) noexcept -> T
@@ -108,6 +115,26 @@ namespace almond::math
 	concept ContractionCoefficient = AdditiveCoefficient<T> && MultiplicativeCoefficient<T>;
 	template <typename T>
 	concept LinearCoefficient = ZeroCoefficient<T> && ContractionCoefficient<T>;
+
+	template <typename T>
+	using compute_t = typename coefficient_traits<T>::compute_type;
+	template <typename T>
+	using accumulator_t = typename coefficient_traits<T>::accumulator_type;
+
+	template <typename T>
+	concept ComputeCoefficient = detail::ValueCoefficient<T> && requires(const T& value) {
+		{
+			static_cast<compute_t<T>>(value)
+		} noexcept -> std::same_as<compute_t<T>>;
+	};
+
+	template <typename T, typename A>
+	concept AccumulatesInto =
+		ComputeCoefficient<T> && ZeroCoefficient<A> && AdditiveCoefficient<A> && requires(compute_t<T> term) {
+			{
+				A{term}
+			} noexcept -> std::same_as<A>;
+		};
 	/// An algebraic law, independent of the existence of operator* or a total order.
 	template <typename T>
 	concept CommutativeCoefficient =

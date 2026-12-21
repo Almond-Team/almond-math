@@ -24,6 +24,12 @@ try {
             & $Almond build project --target almond-math-gpu-tests --profile $profile --offline --format json > $log
             if ($LASTEXITCODE) {throw "Almond Build failed. See $work/$log"}
             & ./tools/gpu/test.ps1 -Package $build.Path -Profile $profile -Uuid $Uuid
+            $latest=Get-ChildItem "build/gpu/reports/$profile-*.json" | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+            $evidence=Get-Content -Raw -LiteralPath $latest.FullName | ConvertFrom-Json
+            if ($evidence.result -ne 'hardware' -or !$evidence.coverage.foundations.complete -or
+                $evidence.foundations.requests -ne 36 -or $evidence.foundations.inputs -ne 660) {
+                throw "Incomplete numerical qualification $profile"
+            }
         }
     }
     if ($Validation) { & ./tools/gpu/test.ps1 -Package $build.Path -Profile debug-gpu -Uuid $Uuid -Validation -SdkLayersOnly:$SdkLayersOnly }

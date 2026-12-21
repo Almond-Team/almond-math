@@ -1,0 +1,10 @@
+#pragma once
+#include "almond/math/interpolation/bspline.hpp"
+#include "almond/math/interpolation/catmull_rom.hpp"
+#include "almond/math/interpolation/global.hpp"
+#include "almond/math/interpolation/grid.hpp"
+#include "almond/math/interpolation/nodes.hpp"
+#include "almond/math/interpolation/piecewise.hpp"
+#include "almond/math/interpolation/roles.hpp"
+#include "almond/math/interpolation/simplex.hpp"
+#include "almond/math/interpolation/spline.hpp"

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "almond/math/core/conversion.hpp"
 #include "almond/math/core/detail/logical_indices.hpp"
 #include "almond/math/core/element.hpp"
 
@@ -78,21 +79,7 @@ namespace almond::math::calculus
 		template <typename X, typename F>
 		auto map(const X& value, F&& f)
 		{
-			if constexpr (detail::is_element<X>)
-			{
-				using U = std::invoke_result_t<F, typename X::coefficient_type, std::size_t>;
-				Element<typename X::space_type, U> result;
-				std::size_t i = 0;
-				detail::visit_indices(X::shape_type::extents,
-				                      [&](auto index)
-				                      {
-										  result.at(index) = f(value.at(index), i++);
-										  return true;
-									  });
-				return result;
-			}
-			else
-				return f(value, 0);
+			return numeric::map_coefficients(value, std::forward<F>(f));
 		}
 		template <typename X>
 		auto entry(const X& value, std::size_t logical)

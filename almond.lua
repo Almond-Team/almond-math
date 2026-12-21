@@ -7,6 +7,8 @@ workspace "almond-math"
         ffi = false, tests = false, benchmarks = false, eigen = false,
         spirv = false, vulkan = false, gpu_tests = false,
         batch_lab = false, batch_highway = false, batch_xsimd = false, ad_compare = false,
+        multiprecision = false, exact = false, mpfr = false, numerical_compare = false,
+        compact_compare = false, predicate_compare = false, ceres_compare = false, smooth_compare = false,
     }
     qualitysettings { clang_format_config = ".clang-format", clang_tidy_config = ".clang-tidy" }
     package {
@@ -69,6 +71,29 @@ profile "debug-eigen"
     mode "debug"
     profilesettings { options = { eigen = true } }
 
+profile "debug-multiprecision"
+    mode "debug"
+    profilesettings { options = { multiprecision = true } }
+
+profile "debug-numerical-strict"
+    mode "debug"
+
+profile "debug-exact"
+    mode "debug"
+    profilesettings { options = { multiprecision = true, exact = true } }
+
+profile "debug-mpfr"
+    mode "debug"
+    profilesettings { options = { mpfr = true } }
+
+profile "debug-numerical-compare"
+    mode "debug"
+    profilesettings { options = { multiprecision = true, exact = true, mpfr = true, numerical_compare = true } }
+
+profile "release-numerical-compare"
+    mode "release"
+    profilesettings { options = { multiprecision = true, exact = true, mpfr = true, numerical_compare = true, benchmarks = true } }
+
 profile "debug-shared"
     mode "debug"
     profilesettings { options = { ffi = true } }
@@ -91,6 +116,9 @@ local function cpu_headers()
         "include/almond/math/linalg/**/*.hpp", "include/almond/math/numeric/**/*.hpp",
         "include/almond/math/numbers.hpp", "include/almond/math/numbers/**/*.hpp",
         "include/almond/math/calculus.hpp", "include/almond/math/calculus/**/*.hpp",
+        "include/almond/math/polynomial.hpp", "include/almond/math/polynomial/**/*.hpp",
+        "include/almond/math/roots.hpp", "include/almond/math/roots/**/*.hpp",
+        "include/almond/math/interpolation.hpp", "include/almond/math/interpolation/**/*.hpp",
         "include/almond/math/coordinates/**/*.hpp", "include/almond/math/fields/**/*.hpp",
         "include/almond/math/topology/**/*.hpp", "include/almond/math/discrete/**/*.hpp",
         "include/almond/math/spin/**/*.hpp", "include/almond/math/storage/**/*.hpp",
@@ -101,6 +129,93 @@ project "almond-math-core"
     kind "header-only"
     cpu_headers()
     publicincludedirs { "include" }
+
+project "almond-math-multiprecision"
+    targetsettings {
+        kind = "header-only", when = { options = { multiprecision = true } },
+        public_deps = { "almond-math-core" },
+    }
+    headers { "include/almond/math/interop/multiprecision.hpp" }
+
+project "almond-math-exact"
+    targetsettings {
+        kind = "static", when = { options = { exact = true } },
+        public_deps = { "almond-math-multiprecision" },
+    }
+    headers { "include/almond/math/interop/exact.hpp" }
+    files { "src/interop/exact.cpp", "src/interop/isolation.cpp" }
+
+project "almond-math-mpfr"
+    targetsettings {
+        kind = "header-only", when = { options = { mpfr = true } },
+        public_deps = { "almond-math-core" },
+    }
+    headers { "include/almond/math/interop/mpfr.hpp" }
+
+project "almond-math-predicate-reference"
+    targetsettings {
+        kind = "static", when = { options = { predicate_compare = true } },
+        sources = { "REFERENCE/predicates/predicates.c" }, cflags = { "/fp:strict" },
+    }
+    publicincludedirs { "REFERENCE/predicates" }
+
+project "almond-math-interval-comparison"
+    targetsettings {
+        kind = "static", when = { options = { numerical_compare = true } },
+        sources = { "tests/cases/interval_reference.cpp" }, cxxflags = { "/fp:strict" },
+    }
+    targetdeps { "almond-math-multiprecision" }
+
+project "almond-math-numerical-tests"
+    kind "test"
+    files { "tests/ode.cpp", "tests/quadrature.cpp", "tests/interpolation.cpp", "tests/roots.cpp",
+            "tests/polynomial.cpp", "tests/multicomplex.cpp" }
+    targetvariant {
+        when = { options = { compact_compare = true } },
+        private_includes = { "REFERENCE/Imath/src/Imath", "build/numerical/imath/config" },
+        private_defines = { "ALMOND_TEST_IMATH" },
+    }
+    targetvariant {
+        when = { options = { smooth_compare = true } },
+        private_includes = { "tests/smooth-config", "REFERENCE/smooth/include" },
+        sources = { "tests/polynomial_smooth.cpp" }, private_defines = { "ALMOND_TEST_SMOOTH" },
+    }
+    targetvariant {
+        when = { options = { ceres_compare = true, eigen = true } },
+        deps = { "almond-math-eigen" }, sources = { "tests/polynomial_ceres.cpp" },
+        private_includes = { "tests/ceres-config", "REFERENCE/ceres-solver/include", "REFERENCE/ceres-solver/internal" },
+        private_defines = { "ALMOND_TEST_CERES" }, cxxflags = { "/fp:strict" },
+    }
+
+    files { "tests/numerical_profiles.cpp", "tests/precision_contracts.cpp", "tests/precision_peer.cpp",
+            "tests/numerical_cost.cpp", "tests/compact_numbers.cpp", "tests/fixed_accumulation.cpp", "tests/intervals.cpp" }
+    targetdeps { "almond-math-core" }
+    targetvariant { when = { profiles = { "debug-numerical-strict" } }, cxxflags = { "/fp:strict" } }
+    targetvariant { when = { profiles = { "debug", "release" } }, cxxflags = { "/fp:precise" } }
+    targetvariant {
+        when = { options = { multiprecision = true } }, deps = { "almond-math-multiprecision" },
+        sources = { "tests/multiprecision.cpp", "tests/precision_ranges.cpp", "tests/interval_exact.cpp", "tests/expansion_exact.cpp" },
+        private_defines = { "ALMOND_TEST_MULTIPRECISION" },
+    }
+    targetvariant {
+        when = { options = { exact = true } }, deps = { "almond-math-exact" },
+        private_defines = { "ALMOND_TEST_EXACT" }, sources = { "tests/exact_roots.cpp" },
+    }
+    targetvariant {
+        when = { options = { mpfr = true } }, deps = { "almond-math-mpfr" },
+        sources = { "tests/mpfr.cpp" },
+        private_defines = { "ALMOND_TEST_MPFR" },
+    }
+    targetvariant {
+        when = { options = { numerical_compare = true } },
+        deps = { "almond-math-interval-comparison" },
+        sources = { "tests/numerical_compare.cpp", "tests/numerical_conformance.cpp" }, private_defines = { "ALMOND_TEST_NUMERICAL_COMPARE" },
+    }
+    targetvariant {
+        when = { options = { multiprecision = true, predicate_compare = true } },
+        deps = { "almond-math-predicate-reference" }, sources = { "tests/orientation_reference.cpp" },
+        private_defines = { "ALMOND_TEST_PREDICATES" },
+    }
 
 project "almond-math"
     kind "static"
@@ -133,7 +248,7 @@ project "almond-math-batch"
         kind = "static",
         public_deps = { "almond-math-core" },
     }
-    files { "src/batch.cpp", "src/batch_actions.cpp", "src/batch_skinning.cpp", "src/batch_rsqrt.cpp", "src/batch_rsqrt_avx.cpp" }
+    files { "src/batch.cpp", "src/batch_actions.cpp", "src/batch_sampling.cpp", "src/batch_skinning.cpp", "src/batch_rsqrt.cpp", "src/batch_rsqrt_avx.cpp" }
     headers { "include/almond/math/batch.hpp", "include/almond/math/batch/**/*.hpp" }
     publicincludedirs { "include" }
 
@@ -320,6 +435,7 @@ project "almond-math-domain-tests"
         "tests/batch_boundaries.cpp",
         "tests/batch_reference.cpp",
         "tests/batch_numeric.cpp",
+        "tests/batch_sampling.cpp",
         "tests/domain_tests.cpp",
         "tests/gpu_layout.cpp",
     }
@@ -368,9 +484,28 @@ project "almond-batch-lab-avx2"
     targetvariant { when = { options = { batch_xsimd = true } }, sources = { "benchmarks/batch/xsimd_avx.cpp" } }
 
 project "almond-math-google-benchmarks"
+    targetvariant {
+        when = { options = { exact = true } },
+        deps = { "almond-math-exact" }, sources = { "benchmarks/roots_google.cpp" },
+    }
     kind "benchmark"
+    targetvariant {
+        when = { options = { predicate_compare = true } },
+        deps = { "almond-math-predicate-reference" },
+        sources = { "benchmarks/orientation_google.cpp" },
+    }
     ad_providers("benchmarks/ad_providers.cpp")
     targetwhen { options = { benchmarks = true } }
+    targetvariant {
+        when = { options = { numerical_compare = true } },
+        deps = { "almond-math-multiprecision", "almond-math-mpfr", "almond-math-interval-comparison" },
+        sources = { "benchmarks/precision_google.cpp", "benchmarks/interval_google.cpp", "benchmarks/approximation_google.cpp", "benchmarks/quadrature_google.cpp", "benchmarks/ode_google.cpp" },
+    }
+    targetvariant {
+        when = { options = { compact_compare = true } },
+        private_includes = { "REFERENCE/Imath/src/Imath", "build/numerical/imath/config" },
+        sources = { "benchmarks/compact_google.cpp" },
+    }
     targetvariant {
         when = { options = { batch_lab = true } },
         private_defines = { "ALMOND_BATCH_LAB" },
@@ -414,6 +549,9 @@ project "almond-math-google-benchmarks"
         "benchmarks/discrete_google.cpp",
         "benchmarks/surface_spin_google.cpp",
         "benchmarks/numeric_google.cpp",
+        "benchmarks/numerical_cost_google.cpp",
+        "benchmarks/polynomial_google.cpp",
+        "benchmarks/interpolation_google.cpp", "benchmarks/batch_sampling_google.cpp",
         "benchmarks/batch_google.cpp",
         "benchmarks/cpu_coverage_google.cpp",
     }
@@ -424,6 +562,7 @@ project "almond-math-catch2-benchmarks"
     targetwhen { options = { benchmarks = true } }
     files { "benchmarks/core_catch2.cpp", "benchmarks/matrix_action.cpp", "benchmarks/algebra_catch2.cpp" }
     files { "benchmarks/geometry_catch2.cpp" }
+    files { "benchmarks/numerical_cost_catch2.cpp" }
     targetdeps { "almond-math-discrete" }
 
 project "almond-math-eigen"
@@ -455,6 +594,22 @@ project "almond-math-eigen-tests"
         "tests/eigen_sparse.cpp",
     }
     targetdeps { "almond-math-eigen", "almond-math-spectral", "almond-math-discrete" }
+
+requirementsettings("host", "boost/1.89.0", {
+    options = { header_only = "True" },
+    when = { options = { multiprecision = true } },
+})
+    component("almond-math-multiprecision", "headers", "public")
+
+requirementsettings("host", "mpfr/4.2.2", {
+    when = { options = { mpfr = true } },
+})
+    component("almond-math-mpfr", "root", "public")
+
+requirementsettings("host", "gmp/6.3.0", {
+    when = { options = { mpfr = true } },
+})
+    component("almond-math-mpfr", "libgmp", "public")
 
 requirementsettings("host", "gtest/1.17.0", {
     when = { options = { tests = true } },

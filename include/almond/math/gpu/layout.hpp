@@ -4,11 +4,58 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <vector>
 
 namespace almond::math::gpu
 {
+	enum class CompactStorage
+	{
+		packed_word,
+		binary16,
+		bfloat16
+	};
+	enum class CompactArithmetic
+	{
+		fp32,
+		fp16,
+		bf16
+	};
+	struct CompactFeatures
+	{
+		bool storage16{}, arithmetic16{}, bfloat16{};
+	};
+	/// Storage-buffer member in bytes. Native entries describe one scalar, packed entries one uint32.
+	struct CompactMember
+	{
+		CompactStorage storage;
+		std::size_t offset, alignment, stride;
+		constexpr auto operator==(const CompactMember&) const -> bool = default;
+	};
+	enum class CompactError
+	{
+		storage,
+		arithmetic,
+		layout
+	};
+	[[nodiscard]] constexpr auto check_compact(CompactMember requested, CompactMember reflected,
+	                                           CompactArithmetic arithmetic, CompactFeatures enabled) noexcept
+		-> std::expected<void, CompactError>
+	{
+		if ((requested.storage != CompactStorage::packed_word && !enabled.storage16) ||
+		    (requested.storage == CompactStorage::bfloat16 && !enabled.bfloat16))
+			return std::unexpected(CompactError::storage);
+		if ((arithmetic == CompactArithmetic::fp16 && !enabled.arithmetic16) ||
+		    (arithmetic == CompactArithmetic::bf16 && !enabled.bfloat16))
+			return std::unexpected(CompactError::arithmetic);
+		const auto size = requested.storage == CompactStorage::packed_word ? 4u : 2u;
+		if (requested != reflected || requested.alignment < size || (requested.alignment & (requested.alignment - 1)) ||
+		    requested.offset % requested.alignment || requested.stride < size || requested.stride % requested.alignment)
+			return std::unexpected(CompactError::layout);
+		return {};
+	}
+
 	enum class Layout
 	{
 		std140,

@@ -21,6 +21,65 @@ namespace gpu_tests
 		{
 			return (h & 0x7fff) > 0x7c00 ? 0x7e00 : h;
 		}
+		auto bfloat_reference(unsigned code) -> unsigned
+		{
+			return (code & 0x7fff) > 0x7f80 ? 0x7fc00000u : code << 16;
+		}
+
+		void compact_cases(Suite& s, const Path& dir)
+		{
+			// Each row exercises two raw lanes and a positive/negative pair around a rounding boundary.
+			Words inputs, expected;
+			const auto append = [&](unsigned bits, unsigned target)
+			{
+				const auto lo = static_cast<unsigned>(expected.size()) & 65535u;
+				inputs.insert(inputs.end(), {lo | ((65535 - lo) << 16), bits, bits | 0x80000000u});
+				expected.push_back(target);
+			};
+			for (const bool bf : {false, true})
+			{
+				inputs.clear();
+				expected.clear();
+				const auto infinity = bf ? 0x7f80u : 0x7c00u;
+				for (unsigned lo = 0; lo < infinity; ++lo)
+				{
+					const auto midpoint =
+						bf ? (lo << 16) + 32768u :
+							 std::bit_cast<unsigned>(
+								 lo + 1 == infinity ? 65520.f : std::midpoint(expanded(lo), expanded(lo + 1)));
+					for (auto word : {midpoint - 1, midpoint, midpoint + 1})
+					{
+						const auto rounded = lo + unsigned(word > midpoint || (word == midpoint && (lo & 1)));
+						append(word, rounded | ((rounded | 0x8000u) << 16));
+					}
+				}
+				append(0, 0x80000000u);
+				append(0x7f800000u, infinity | ((infinity | 0x8000u) << 16));
+				append(0x7f800001u, bf ? 0x7fc07fc0u : 0x7e007e00u);
+				const auto output =
+					s.run({dir / "compact.spv"}, inputs, expected.size() * 6, static_cast<unsigned>(expected.size()));
+				for (std::size_t i = 0; i < expected.size(); ++i)
+				{
+					const unsigned raw = inputs[3 * i];
+					const auto decoded = unpack_bfloat2x16(raw);
+					const auto x = bfloat_reference(raw & 65535u), y = bfloat_reference(raw >> 16);
+					const auto numeric = (x >> 16) | (y & 0xffff0000u);
+					const std::array values{std::bit_cast<float>(inputs[3 * i + 1]),
+					                        std::bit_cast<float>(inputs[3 * i + 2])};
+					const auto word = bf ? pack_bfloat2x16(values) : pack_half2x16(values);
+					if (output[6 * i] != raw || pack_bfloat_bits2x16(unpack_bfloat_bits2x16(raw)) != raw ||
+					    output[6 * i + 1] != x || output[6 * i + 2] != y || std::bit_cast<unsigned>(decoded[0]) != x ||
+					    std::bit_cast<unsigned>(decoded[1]) != y || pack_bfloat2x16(decoded) != numeric ||
+					    output[6 * i + 3] != numeric || word != expected[i] ||
+					    output[6 * i + (bf ? 4 : 5)] != expected[i])
+						require(false, std::string(bf ? "BF16" : "F16") + " compact mismatch at " + std::to_string(i) +
+						                   " input " + std::to_string(inputs[3 * i + 1]));
+				}
+				s.check({bf ? "BF16" : "F16", "midpoints, adjacent floats and both signs", Rule::bits}, expected.size(),
+				        0, 0, 0);
+			}
+			s.check({"BF16", "all codes both lanes", Rule::bits}, 65536, 0, 0, 0);
+		}
 		using Four = std::array<float, 4>;
 		auto normalized(Four v, unsigned bits, bool sign) -> unsigned
 		{
@@ -74,6 +133,7 @@ namespace gpu_tests
 		for (auto kind : {"source", "ir"})
 		{
 			auto dir = s.root / "precise-column" / kind;
+			compact_cases(s, dir);
 			const auto half = s.run({dir / "half.spv"}, codes, codes.size() * 3, 65536);
 			for (unsigned i = 0; i < codes.size(); ++i)
 			{
@@ -85,7 +145,7 @@ namespace gpu_tests
 					float ref = expanded(k ? 65535 - i : i);
 					const auto gpu = half[3 * i + 1 + k];
 					require(std::isnan(ref) ?
-					            std::isnan(pair[k]) && std::isnan(std::bit_cast<float>(gpu)) :
+					            std::bit_cast<unsigned>(pair[k]) == 0x7fc00000u && gpu == 0x7fc00000u :
 					            std::bit_cast<unsigned>(pair[k]) == gpu && std::bit_cast<unsigned>(ref) == gpu,
 					        "expand " + std::to_string(i));
 				}

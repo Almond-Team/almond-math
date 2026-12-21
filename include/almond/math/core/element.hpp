@@ -92,6 +92,7 @@ namespace almond::math
 			SupportedCoefficient<coefficient_type_t<Value>> && SameCoefficientOperands<Value, Rest...>;
 
 		template <typename Value>
+		requires std::is_nothrow_copy_constructible_v<coefficient_type_t<Value>>
 		[[nodiscard]] constexpr auto packed_coefficient(const Value& value, std::size_t offset) noexcept
 		{
 			if constexpr (is_element<Value>)
@@ -108,6 +109,7 @@ namespace almond::math
 		}
 
 		template <typename Value, std::size_t Rank>
+		requires std::is_nothrow_copy_constructible_v<coefficient_type_t<Value>>
 		[[nodiscard]] constexpr auto logical_coefficient(const Value& value, const Index<Rank>& index) noexcept
 		{
 			if constexpr (is_element<Value>)
@@ -143,9 +145,6 @@ namespace almond::math
 			}
 		}
 
-		template <typename T>
-		concept SmoothCoefficient =
-			SupportedCoefficient<T> || (ValueCoefficient<T> && requires { requires coefficient_traits<T>::smooth; });
 		template <auto Function, bool Smooth = false>
 		struct CoefficientOperation
 		{

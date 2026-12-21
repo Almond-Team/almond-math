@@ -133,5 +133,6 @@ auto main() -> int
 		{euclidean_product_agrees_with_dot<double>, "The Euclidean geometric product for double disagrees with dot.\n"},
 		{batch_transforms, "Batch transform checks failed.\n"},
 		{batch_numeric, "Batch numeric checks failed.\n"},
+		{batch_sampling, "Batch sampling failed.\n"},
 	});
 }

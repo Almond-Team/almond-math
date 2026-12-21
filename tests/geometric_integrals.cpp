@@ -1,5 +1,5 @@
 #include "almond/math/calculus/dirac_delta.hpp"
-#include "almond/math/calculus/integration.hpp"
+#include "almond/math/calculus/geometric_quadrature.hpp"
 #include "almond/math/coordinates/atlas.hpp"
 #include "runtime_cases.hpp"
 namespace almond::math::tests
@@ -31,6 +31,19 @@ namespace almond::math::tests
 			f[0] = 1;
 			return f;
 		};
+
+		std::size_t visits = 0;
+		auto counted = [&](const auto&)
+		{
+			++visits;
+			return 1.;
+		};
+		auto line = quadrature::integrate(Box<1>{{0}, {1}}, Quadrature<double>{}, counted);
+		if (!line || line.evaluations != 8 || visits != 8)
+			return false;
+		auto patch = quadrature::integrate(Box<2>{{0, 0}, {1, 1}}, Quadrature<double>{}, counted);
+		if (!patch || patch.evaluations != 34 || visits != 42)
+			return false;
 		auto pol = polar<>();
 		auto circle = restrict_axes<1>(pol, *decltype(pol)::Arguments::make({1}, {1}));
 		auto scaled = chart<Cartesian<1>, 2>(
@@ -52,6 +65,36 @@ namespace almond::math::tests
 			return false;
 		auto sp = spherical<>();
 		auto sphere = restrict_axes<1, 2>(sp, *decltype(sp)::Arguments::make({2}, {1}, {1}));
+		auto parabola = chart<Cartesian<1>, 2>(
+			[](const auto& y)
+			{
+				return linalg::make_vec<std::remove_cvref_t<decltype(y[0])>>(y[0], y[0] * y[0]);
+			});
+		using Rule = quadrature::Rule;
+		for (auto method : {Rule::gauss5, Rule::gauss35, Rule::kronrod15, Rule::clenshaw_curtis, Rule::tanh_sinh})
+		{
+			quadrature::Options<double> o{method};
+
+			for (auto b : {Box<1>{{0}, {1}}, Box<1>{{1}, {0}}})
+			{
+				std::array<Box<1>, 4> sections{};
+				for (unsigned i = 0; i < 4; i++)
+					sections[i] = {{std::lerp(b.from[0], b.to[0], i / 4.)},
+					               {std::lerp(b.from[0], b.to[0], (i + 1) / 4.)}};
+				auto form = integrate_forms(parabola, sections, xdy, o);
+				auto len = integrate_densities(parabola, sections, one, o);
+				if (!form || !len || !same(form.value, b.from[0] == 0 ? 2. / 3 : -2. / 3) ||
+				    !same(len.value, std::sqrt(5.) / 2 + std::asinh(2.) / 4) ||
+				    len.error.has_value() == (method == Rule::gauss5))
+					return false;
+			}
+		}
+		std::array parts{Box<2>{{0, 0}, {pi, pi}}, Box<2>{{0, pi}, {pi, 2 * pi}}};
+		auto shortfall = integrate_densities(sphere, parts, one, {Rule::kronrod15, 1e-7, 0, 225});
+		auto whole = integrate_densities(sphere, parts, one);
+		if (shortfall.status != quadrature::Status::budget || shortfall.evaluations != 225 || !whole ||
+		    !same(whole.value, 16 * pi))
+			return false;
 		IntegralSum<double> sum;
 		auto first = integrate_density(sphere, {{0, 0}, {pi, pi}}, one, {1e-6, 100000});
 		if (!sum.insert(1, first) || sum.insert(1, first))

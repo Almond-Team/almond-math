@@ -63,7 +63,7 @@ namespace almond::math::numbers
 	template <typename T>
 	struct jet_traits;
 	template <typename T>
-	requires(detail::SupportedCoefficient<T> || requires { requires coefficient_traits<T>::smooth; })
+	requires detail::SmoothCoefficient<T>
 	struct jet_traits<Extension<T, 0>>
 	{
 		using scalar = T;

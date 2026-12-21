@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <type_traits>
 
 #include "almond/math/core/algebra_traits.hpp"
 #include "almond/math/core/coefficient_traits.hpp"
@@ -24,9 +25,12 @@ namespace almond::math
 			using base_type = B;
 			static constexpr int square = Square;
 			B real{}, imaginary{};
-			constexpr Extension() noexcept = default;
-			explicit constexpr Extension(B a) noexcept : real(a) {}
-			constexpr Extension(B a, B b) noexcept : real(a), imaginary(b) {}
+			constexpr Extension() = default;
+			explicit constexpr Extension(B a) noexcept(std::is_nothrow_copy_constructible_v<B> &&
+			                                           std::is_nothrow_default_constructible_v<B>)
+				: real(a)
+			{}
+			constexpr Extension(B a, B b) noexcept(std::is_nothrow_copy_constructible_v<B>) : real(a), imaginary(b) {}
 
 			friend constexpr auto operator+(const Extension& x, const Extension& y) noexcept(AdditiveCoefficient<B>)
 				-> Extension
@@ -82,7 +86,7 @@ namespace almond::math
 		using number_type = numbers::Extension<T, S>;
 	};
 
-	template <typename B, int S>
+	template <detail::ValueCoefficient B, int S>
 	struct coefficient_traits<numbers::Extension<B, S>>
 	{
 		using storage_type = numbers::Extension<B, S>;
@@ -100,10 +104,12 @@ namespace almond::math
 			return {};
 		}
 		static constexpr auto one() noexcept -> storage_type
+		requires UnitCoefficient<B>
 		{
 			return storage_type{coefficient_traits<B>::one()};
 		}
 		static constexpr auto conjugate(const storage_type& x) noexcept -> storage_type
+		requires NegatableCoefficient<B>
 		{
 			return numbers::conjugate(x);
 		}

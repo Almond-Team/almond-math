@@ -28,6 +28,28 @@ namespace almond
     public uint packHalf2x16(float2 v){return halfBits(v.x)|(halfBits(v.y)<<16);}
     public float2 unpackHalf2x16(uint word){return float2(expandHalf(word),expandHalf(word>>16));}
 
+    public uint packBfloatBits2x16(uint2 codes)
+    {
+        return (codes.x&65535u)|(codes.y<<16);
+    }
+    public uint2 unpackBfloatBits2x16(uint word){return uint2(word&65535u,word>>16);}
+    public uint bfloatBits(float x)
+    {
+        uint u=asuint(x);
+        if((u&0x7fffffffu)>0x7f800000u) return 0x7fc0u;
+        return (u+0x7fffu+((u>>16)&1u))>>16;
+    }
+    public float expandBfloat(uint code)
+    {
+        return asfloat((code&0x7fffu)>0x7f80u ? 0x7fc00000u : code<<16);
+    }
+    public uint packBfloat2x16(float2 v){return packBfloatBits2x16(uint2(bfloatBits(v.x),bfloatBits(v.y)));}
+    public float2 unpackBfloat2x16(uint word)
+    {
+        uint2 codes=unpackBfloatBits2x16(word);
+        return float2(expandBfloat(codes.x),expandBfloat(codes.y));
+    }
+
     // Exact 24 by 16 bit significand product in two words. Keep guard and sticky bits.
     uint quantize(float x,uint limit)
     {

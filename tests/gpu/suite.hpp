@@ -9,11 +9,12 @@ namespace gpu_tests
 		Host& host;
 		Path root;
 		bool inject{};
-		auto run(const Pipeline& p, std::span<const std::uint32_t> input, std::size_t n, unsigned count) -> Words
+		auto run(const Pipeline& p, std::span<const std::uint32_t> input, std::size_t n, unsigned count,
+		         Times* times = nullptr) -> Words
 		{
 			auto program = p.shader.lexically_relative(root).generic_string();
 			std::cout << "request\t" << program << '\t' << count << '\t' << p.group << '\n';
-			auto output = host.run(p, input, n, count);
+			auto output = host.run(p, input, n, count, times);
 			std::cout << (count ? "dispatch\t" : "empty\t") << program << '\t' << count << '\t' << p.group << '\n';
 			return output;
 		}
@@ -31,6 +32,7 @@ namespace gpu_tests
 	void xyz_comparison_cases();
 	void comparison_cases();
 	void numeric_cases(Suite& suite);
+	void foundation_cases(Suite& suite);
 	void linalg_cases(Suite& suite);
 	void transforms_cases(Suite& suite);
 	void camera_cases(Suite& suite);

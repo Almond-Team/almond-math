@@ -10,23 +10,13 @@
 
 #include "almond/math/batch/detail/kernel.hpp"
 #include "almond/math/batch/numeric.hpp"
+#include "almond/math/batch/sampling.hpp"
 #include "almond/math/geometry/affine.hpp"
 #include "almond/math/geometry/point_set_view.hpp"
 
 namespace almond::math::batch::detail
 {
-	template <typename T>
-	[[nodiscard]] auto address_region(StridedSpan<T> span) noexcept -> MemoryRegion
-	{
-		if (span.empty())
-		{
-			return {};
-		}
-		// The span factory checked these element positions. A single item never advances its stride.
-		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-		return {reinterpret_cast<std::uintptr_t>(span.data()), span.size() == 1 ? 0 : span.stride() * sizeof(T),
-		        sizeof(T), span.size()};
-	}
+
 
 	template <typename T, typename Frame, geometry::SpatialRole Role, std::size_t N>
 	[[nodiscard]] auto prepare_input(const geometry::SpatialSetView<const T, Frame, Role, N>& view) noexcept

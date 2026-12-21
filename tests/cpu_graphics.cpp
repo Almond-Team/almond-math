@@ -277,6 +277,36 @@ namespace
 		const auto opened = g::intersect(ray, a, g::FaceCull::none, g::TriangleBoundary::open);
 		const auto excluded = g::intersect(ray, back, g::FaceCull::back);
 		const auto flat = g::intersect(coplanar, a);
+		// The numerator for the third weight is exactly one after cancellation.
+		constexpr double m = 0x1p27;
+		const auto sloped = g::Triangle<double>::make(at(0, 0, 0), at(m, m - 1, 0), at(0, -m, 0));
+		const auto close = g::Ray<double>::make(at(m - 1, m - 2, 2), axis(0, 0, -1));
+		const auto winding = g::orientation(la::make_vec(0., 0.), la::make_vec(m, m - 1), la::make_vec(m + 1, m));
+		if (!sloped || !close || winding != g::Orientation::positive)
+			return false;
+		const auto edge = g::intersect(*close, *sloped, g::FaceCull::none, g::TriangleBoundary::open);
+		const auto same_point = [](const Point& p, const Point& q)
+		{
+			for (std::size_t i = 0; i < 3; ++i)
+				if (p.coordinates()[i] != q.coordinates()[i])
+					return false;
+			return true;
+		};
+		if (!edge || !edge->hit || !same_point(edge->hit->point, at(m - 1, m - 2, 0)) ||
+		    edge->hit->barycentric[2] != 0x1p-54)
+			return false;
+		// Neither area nor volume fits binary64. Their quotient still does.
+		constexpr double s = 0x1p-600;
+		const auto tiny = g::Triangle<double>::make(at(0, 0, 0), at(s, 0, 0), at(0, s, 0));
+		const auto probe = g::Ray<double>::make(at(s / 4, s / 2, s), axis(0, 0, -1));
+		if (!tiny || !probe ||
+		    g::orientation(at(0, 0, 0), at(s, 0, 0), at(0, s, 0), at(0, 0, s)) != g::Orientation::positive)
+			return false;
+		const auto scaled = g::intersect(*probe, *tiny);
+		if (!scaled || !scaled->hit || scaled->hit->distance != s ||
+		    !same_point(scaled->hit->point, at(s / 4, s / 2, 0)) ||
+		    scaled->hit->barycentric != std::array{.25, .25, .5})
+			return false;
 		constexpr double n = 1073741824.0;
 		const auto difficult =
 			g::orientation(la::make_vec(0.0, 0.0), la::make_vec(n, n + 1.0), la::make_vec(n + 1.0, n + 2.0));

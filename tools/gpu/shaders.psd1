@@ -1,8 +1,10 @@
 @{
     Api = '1.1'
-    Modules = @('types','numeric','differentiation','coefficients','linalg','transforms','camera','color','packing','geometry','sampling','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning')
+    Modules = @('types','numeric','differentiation','coefficients','polynomial','interpolation','quadrature','linalg','transforms','camera','color','packing','geometry','sampling','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning')
     Variants = @('precise-column','precise-row','fast-column')
     Programs = @(
+        @{ Name='foundations'; File='tests/gpu/shaders/foundations.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='volume'; File='tests/gpu/shaders/volume.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='algebra'; File='tests/gpu/shaders/algebra.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column','precise-row') }
         @{ Name='vertex'; File='examples/shaders/consumer.slang'; Stage='vertex'; Entry='vertexMain' }
         @{ Name='fragment'; File='examples/shaders/consumer.slang'; Stage='fragment'; Entry='fragmentMain' }
@@ -18,6 +20,7 @@
         @{ Name='camera'; File='tests/gpu/shaders/camera.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='packing'; File='tests/gpu/shaders/packing.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='half'; File='tests/gpu/shaders/half.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='compact'; File='tests/gpu/shaders/compact.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='color'; File='tests/gpu/shaders/color.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='geometry'; File='tests/gpu/shaders/geometry.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='samples'; File='tests/gpu/shaders/samples.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('BLOCK_SIZE=64') }

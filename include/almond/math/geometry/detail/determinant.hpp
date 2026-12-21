@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <limits>
 
+#include "almond/math/core/fp_environment.hpp"
+
 namespace almond::math::geometry::predicate_detail
 {
 	// Each finite binary64 value is an integer times 2^-1074. Three differences
@@ -200,19 +202,36 @@ namespace almond::math::geometry::predicate_detail
 
 	using Difference3 = std::array<Difference, 3>;
 
+	[[nodiscard]] inline auto exact_triple(const Difference3& first, const Difference3& second,
+	                                       const Difference3& third) noexcept -> ExactInteger
+	{
+		const auto ax = first.at(0).exact();
+		const auto ay = first.at(1).exact();
+		const auto az = first.at(2).exact();
+		const auto bx = second.at(0).exact();
+		const auto by = second.at(1).exact();
+		const auto bz = second.at(2).exact();
+		const auto cx = third.at(0).exact();
+		const auto cy = third.at(1).exact();
+		const auto cz = third.at(2).exact();
+		return (ax * ((by * cz) - (bz * cy))) + (ay * ((bz * cx) - (bx * cz))) + (az * ((bx * cy) - (by * cx)));
+	}
 	[[nodiscard]] inline auto comfortably_normal(double x) noexcept -> bool
 	{
 		const auto m = std::abs(x);
 		return (m == 0.0 || m >= 0x1p-200) && m <= 0x1p200;
 	}
 
-	[[nodiscard]] inline auto triple(const Difference3& first, const Difference3& second,
-	                                 const Difference3& third) noexcept -> Determinant
+	[[nodiscard]] inline auto triple(const Difference3& first, const Difference3& second, const Difference3& third,
+	                                 bool* refined = nullptr) noexcept -> Determinant
 	{
 		double value = 0;
 		double permanent = 0;
-		bool safe = true;
-		for (std::size_t i = 0; i < 3; ++i)
+		bool safe = fp::supported();
+		for (const auto* row : {&first, &second, &third})
+			for (const auto& d : *row)
+				safe = safe && comfortably_normal(d.a) && comfortably_normal(d.b);
+		for (std::size_t i = 0; safe && i < 3; ++i)
 		{
 			const auto j = (i + 1) % 3;
 			const auto k = (i + 2) % 3;
@@ -235,17 +254,9 @@ namespace almond::math::geometry::predicate_detail
 			const auto fraction = std::frexp(value, &exponent);
 			return {fraction, exponent};
 		}
-		const auto ax = first.at(0).exact();
-		const auto ay = first.at(1).exact();
-		const auto az = first.at(2).exact();
-		const auto bx = second.at(0).exact();
-		const auto by = second.at(1).exact();
-		const auto bz = second.at(2).exact();
-		const auto cx = third.at(0).exact();
-		const auto cy = third.at(1).exact();
-		const auto cz = third.at(2).exact();
-		const auto exact =
-			(ax * ((by * cz) - (bz * cy))) + (ay * ((bz * cx) - (bx * cz))) + (az * ((bx * cy) - (by * cx)));
+		if (refined)
+			*refined = true;
+		const auto exact = exact_triple(first, second, third);
 		const auto fraction = exact.fraction(exponent);
 		return {fraction, exponent - (3 * 1074)};
 	}

@@ -1,0 +1,13 @@
+#pragma once
+#include "almond/math/polynomial/arithmetic.hpp"
+#include "almond/math/polynomial/basis.hpp"
+#include "almond/math/polynomial/bernstein.hpp"
+#include "almond/math/polynomial/calculus.hpp"
+#include "almond/math/polynomial/chebyshev.hpp"
+#include "almond/math/polynomial/chebyshev_fit.hpp"
+#include "almond/math/polynomial/division.hpp"
+#include "almond/math/polynomial/evaluate.hpp"
+#include "almond/math/polynomial/multivariate.hpp"
+#include "almond/math/polynomial/pade.hpp"
+#include "almond/math/polynomial/rational.hpp"
+#include "almond/math/polynomial/storage.hpp"

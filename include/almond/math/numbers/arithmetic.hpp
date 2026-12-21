@@ -28,7 +28,7 @@ namespace almond::math::numbers
 		return z.real != T{} || z.imaginary != T{};
 	}
 
-	template <typename N>
+	template <detail::ValueCoefficient N>
 	[[nodiscard]] auto checked_result(N value) noexcept -> std::expected<N, NumericError>
 	{
 		if (!is_finite(value))
@@ -62,7 +62,7 @@ namespace almond::math::numbers
 	}
 
 	/// Solve a*x=b. Multiplication order also matters for extensions over quaternions.
-	template <typename N>
+	template <MultiplicativeCoefficient N>
 	[[nodiscard]] auto try_solve_left(const N& a, const N& b) noexcept -> std::expected<N, NumericError>
 	{
 		if (!is_finite(b))
@@ -74,7 +74,7 @@ namespace almond::math::numbers
 	}
 
 	/// Solve y*a=b.
-	template <typename N>
+	template <MultiplicativeCoefficient N>
 	[[nodiscard]] auto try_solve_right(const N& a, const N& b) noexcept -> std::expected<N, NumericError>
 	{
 		if (!is_finite(b))
@@ -86,6 +86,7 @@ namespace almond::math::numbers
 	}
 
 	template <UnitCoefficient N>
+	requires MultiplicativeCoefficient<N>
 	[[nodiscard]] auto try_powi(N base, int exponent) noexcept -> std::expected<N, NumericError>
 	{
 		if (!is_finite(base))

@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "almond/math/geometry/affine.hpp"
+#include "almond/math/numbers/interval_arithmetic.hpp"
 
 namespace almond::math::geometry
 {
@@ -115,37 +116,32 @@ namespace almond::math::geometry
 		const auto maximum = box.maximum();
 		linalg::Vec3<T, To> output_min;
 		linalg::Vec3<T, To> output_max;
-		constexpr auto infinity = std::numeric_limits<T>::infinity();
+		if (!interval::supported())
+			return std::unexpected(NumericError::unavailable);
+		using I = numbers::Interval<T>;
 		for (std::size_t row = 0; row < 3; ++row)
 		{
-			T low{};
-			T high{};
+			auto extent = I::point(T{});
 			for (std::size_t column = 0; column < 3; ++column)
 			{
 				const auto coefficient = map.linear(row, column);
-				const auto a = minimum.coordinates().at({column});
-				const auto b = maximum.coordinates().at({column});
 				if (coefficient == T{})
-				{
 					continue;
-				}
-				const auto lo_product = coefficient * (coefficient < T{} ? b : a);
-				const auto hi_product = coefficient * (coefficient < T{} ? a : b);
-				low = std::nextafter(low + std::nextafter(lo_product, -infinity), -infinity);
-				high = std::nextafter(high + std::nextafter(hi_product, infinity), infinity);
+				const auto range = I::make(minimum.coordinates().at({column}), maximum.coordinates().at({column}));
+				const auto term = interval::multiply(*I::point(coefficient), *range);
+				if (!term)
+					return std::unexpected(term.error());
+				extent = interval::add(*extent, *term);
+				if (!extent)
+					return std::unexpected(extent.error());
 			}
-			const auto translation = map.translation.coordinates().at({row});
-			if (translation != T{})
-			{
-				low = std::nextafter(low + translation, -infinity);
-				high = std::nextafter(high + translation, infinity);
-			}
-			if (!std::isfinite(low) || !std::isfinite(high))
-			{
+			extent = interval::add(*extent, *I::point(map.translation.coordinates().at({row})));
+			if (!extent)
+				return std::unexpected(extent.error());
+			if (!extent->bounded())
 				return std::unexpected(NumericError::out_of_range);
-			}
-			output_min.at({row}) = low;
-			output_max.at({row}) = high;
+			output_min.at({row}) = extent->lower();
+			output_max.at({row}) = extent->upper();
 		}
 		return Aabb<T, To>::make(Point<T, To>{output_min}, Point<T, To>{output_max});
 	}
