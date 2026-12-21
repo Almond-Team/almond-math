@@ -18,11 +18,15 @@ auto main(int argc, char** argv) -> int
 	{
 		return 1;
 	}
+#ifndef ALMOND_SPECTRAL_CONTROLS
 	register_batch_benchmarks();
 	register_numeric_benchmarks();
 	register_cpu_coverage_benchmarks();
+#endif
 #ifdef ALMOND_BATCH_LAB
+#ifndef ALMOND_SPECTRAL_CONTROLS
 	register_batch_stages();
+#endif
 	batch_lab::register_candidates();
 #endif
 	benchmark::RunSpecifiedBenchmarks();

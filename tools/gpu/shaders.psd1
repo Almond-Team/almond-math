@@ -1,8 +1,34 @@
 @{
     Api = '1.1'
-    Modules = @('types','numeric','differentiation','coefficients','polynomial','interpolation','quadrature','linalg','transforms','camera','color','packing','geometry','sampling','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning')
+    Modules = @('types','numeric','differentiation','coefficients','polynomial','interpolation','quadrature','linalg','transforms','camera','color','packing','geometry','sampling','probability','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning','philox','sobol','categorical','distributions','statistics','geometric_sampling','mis','harmonics','harmonic_rotation','harmonic_filter','polarization','psh','fft_local','fft_dispatch','markov','fields')
     Variants = @('precise-column','precise-row','fast-column')
     Programs = @(
+        @{ Name='fft_transfer'; File='shaders/slang/fft/fft_transfer.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fft_blocks'; File='shaders/slang/fft/fft_blocks.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fft_local'; File='tests/gpu/shaders/fft_local.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fft_exchange'; File='tests/gpu/shaders/fft_exchange.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='psh'; File='tests/gpu/shaders/psh.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='mueller'; File='tests/gpu/shaders/mueller.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='measure_sh_eval'; File='tests/gpu/measure/harmonics.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('SH_OP=0') }
+        @{ Name='measure_sh_rotate'; File='tests/gpu/measure/harmonics.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('SH_OP=1') }
+        @{ Name='measure_sh_project'; File='tests/gpu/measure/harmonics.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('SH_OP=2') }
+        @{ Name='sh_filter'; File='tests/gpu/shaders/sh_filter.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='sh_diff'; File='tests/gpu/shaders/sh_diff.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='sh_rotation'; File='tests/gpu/shaders/sh_rotation.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='sh_basis'; File='tests/gpu/shaders/sh_basis.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='mis_weights'; File='tests/gpu/shaders/mis_weights.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='geometric_samples'; File='tests/gpu/shaders/geometric_samples.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('BLOCK_SIZE=64') }
+        @{ Name='geometric_samples32'; File='tests/gpu/shaders/geometric_samples.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('BLOCK_SIZE=32') }
+        @{ Name='statistics'; File='tests/gpu/shaders/statistics.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='distributions'; File='tests/gpu/shaders/distributions.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='categorical'; File='tests/gpu/shaders/categorical.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='sobol'; File='tests/gpu/shaders/sobol.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='markov'; File='tests/gpu/shaders/markov.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('BLOCK_SIZE=64') }
+        @{ Name='markov32'; File='tests/gpu/shaders/markov.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('BLOCK_SIZE=32') }
+        @{ Name='fields'; File='tests/gpu/shaders/fields.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='philox'; File='tests/gpu/shaders/philox.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('BLOCK_SIZE=64') }
+        @{ Name='philox32'; File='tests/gpu/shaders/philox.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('BLOCK_SIZE=32') }
+        @{ Name='area'; File='tests/gpu/shaders/area.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='foundations'; File='tests/gpu/shaders/foundations.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='volume'; File='tests/gpu/shaders/volume.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='algebra'; File='tests/gpu/shaders/algebra.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column','precise-row') }
@@ -17,6 +43,11 @@
         @{ Name='linalg'; File='tests/gpu/shaders/linalg.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='transforms'; File='tests/gpu/shaders/transforms.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='camera_diff'; File='tests/gpu/shaders/camera_diff.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='camera_full'; File='tests/gpu/shaders/camera_diff.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('FULL_COVARIANCE=1') }
+        @{ Name='measure_cov_diagonal'; File='tests/gpu/shaders/camera_diff.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('FULL_COVARIANCE=2') }
+        @{ Name='measure_cov_full'; File='tests/gpu/shaders/camera_diff.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('FULL_COVARIANCE=3') }
+        @{ Name='measure_cov_jvp'; File='tests/gpu/shaders/camera_diff.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('FULL_COVARIANCE=4') }
+        @{ Name='measure_cov_vjp'; File='tests/gpu/shaders/camera_diff.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('FULL_COVARIANCE=5') }
         @{ Name='camera'; File='tests/gpu/shaders/camera.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='packing'; File='tests/gpu/shaders/packing.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='half'; File='tests/gpu/shaders/half.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }

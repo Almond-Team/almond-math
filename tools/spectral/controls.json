@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "protocol": "spectral-controls-v1",
+  "familyAlpha": 0.001,
+  "independentReplicates": 16,
+  "samplesPerReplicate": 4096,
+  "seed": 123456789,
+  "profiles": {
+    "exact": {
+      "atol": 0,
+      "rtol": 0
+    },
+    "fp32": {
+      "atol": 0.000002,
+      "rtol": 0.00002
+    },
+    "fp64": {
+      "atol": 2e-13,
+      "rtol": 2e-12
+    }
+  },
+  "cases": [
+    {
+      "id": "v1-first",
+      "rule": "exact",
+      "reference": "v1(0,195,0,0)",
+      "expected": 1051926730
+    },
+    {
+      "id": "real-spectrum-7",
+      "rule": "exact",
+      "reference": "floor(N/2)+1",
+      "expected": 4
+    },
+    {
+      "id": "impulse-4-imag1",
+      "rule": "fp64",
+      "reference": "imag(exp(-i*pi/2))",
+      "expected": -1
+    },
+    {
+      "id": "area-solid-angle",
+      "rule": "fp32",
+      "reference": "0.1*(1+4)",
+      "expected": 0.5
+    },
+    {
+      "id": "sh0",
+      "rule": "fp64",
+      "reference": "1/sqrt(4*pi)",
+      "expected": 0.28209479177387814
+    },
+    {
+      "id": "cdf-first",
+      "rule": "bernoulli",
+      "reference": "mass of first nonzero bin (0,1,0,3)",
+      "expected": 0.25
+    },
+    {
+      "id": "cdf-last",
+      "rule": "bernoulli",
+      "reference": "mass of last bin (0,1,0,3)",
+      "expected": 0.75
+    }
+  ],
+  "timing": {
+    "series": 2,
+    "repetitions": 15,
+    "minGain": 0.05,
+    "reuse": [
+      1,
+      2,
+      4,
+      8
+    ]
+  }
+}

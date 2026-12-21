@@ -2,6 +2,7 @@
 
 namespace almond::math::tests
 {
+	[[nodiscard]] auto spectral_layout() -> bool;
 	[[nodiscard]] auto algebra_layout() -> bool;
 	[[nodiscard]] auto surface_consumers() -> bool;
 	[[nodiscard]] auto stokes_solution() -> bool;

@@ -1,0 +1,389 @@
+{
+  "profiles": [
+    {
+      "profile": "debug",
+      "target": "almond-math-domain-tests",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "F1C9E27BEF30C517F9FCEDECCDF9806919C9DEA84DCBF515BE9B9B07715E02CF"
+    },
+    {
+      "profile": "debug-eigen",
+      "target": "almond-math-domain-tests",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "AB592CB6B99560D063AEA7948205AA60F4294543CC463C92F6F4199C02DE4192"
+    },
+    {
+      "profile": "debug-eigen",
+      "target": "almond-math-eigen-tests",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "18825759023B30D56F729BF3B2F8D7DFC25AAD3E362FA7569CE585F7FC73C6C3"
+    },
+    {
+      "profile": "debug",
+      "target": "almond-math-ga-consumers",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "54B887B6E136111349F32DFEAFCFEC9F542CB0D6F74F0A3086DB012CE4C49F28"
+    },
+    {
+      "profile": "debug-gpu",
+      "target": "almond-math-gpu-tests",
+      "mode": "offline",
+      "exitCode": 0,
+      "sha256": "B8652EA64CC3D4700739CBB602C9ED16A528343A4E099AEAA38B1C6D07347707"
+    },
+    {
+      "profile": "debug",
+      "target": "almond-math-graphics-example",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "A1CFBF25B38B53B97375147649688F36F77BF448CDE94009949A9F18E773F5E2"
+    },
+    {
+      "profile": "debug",
+      "target": "almond-math-numerical-tests",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "276B2D9C5D085E23CDF0AF03E87D47D0144E279333B147728D5580F77631B398"
+    },
+    {
+      "profile": "debug-tests",
+      "target": "almond-math-fakeit-tests",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "85754DB97D70DACE522891D9E140BAD343C1FA10A8B7D1B94A67B6F0227EEAC6"
+    },
+    {
+      "profile": "debug-tests",
+      "target": "almond-math-snitch-tests",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "C7DF02C8F66428A41119BAA1A188DFAE3AAA17DE680D73298DB2450475EBB2D4"
+    },
+    {
+      "profile": "debug-tests",
+      "target": "almond-math-tests",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "27DA7F07AC827FC4B4C6AB350A3C743D5D87149A6B932B4054DE4701D7673F8F"
+    },
+    {
+      "profile": "release-batch",
+      "target": "almond-math-catch2-benchmarks",
+      "mode": "control",
+      "exitCode": 0,
+      "sha256": "C73E76531504B8CE204208C412465F1D44333B61A5FF6449326BF42B4C77E51A"
+    },
+    {
+      "profile": "release-batch",
+      "target": "almond-math-google-benchmarks",
+      "mode": "control",
+      "exitCode": 0,
+      "sha256": "A86C39F0B980324324EE8544121B075D5CB1CC8EBB00C0DC62A6C5253B490AE4"
+    },
+    {
+      "profile": "release-benchmarks",
+      "target": "almond-math-catch2-benchmarks",
+      "mode": "control",
+      "exitCode": 0,
+      "sha256": "6F337F460D2C70EB816343D5BA1ACA3A9C099A12123B263AE7381D7EC436B55B"
+    },
+    {
+      "profile": "release-benchmarks",
+      "target": "almond-math-google-benchmarks",
+      "mode": "control",
+      "exitCode": 0,
+      "sha256": "DE475E9AD93680AFA9FDF0C21CD3FB1DD1AE477E2962363ED7DB892A54B4A469"
+    },
+    {
+      "profile": "release-gpu-compare",
+      "target": "almond-math-gpu-tests",
+      "mode": "offline",
+      "exitCode": 0,
+      "sha256": "A92AB5D14D175E32CE34D098D024E4EA4414EDD6AAA310A7CD7E17D5BEEF6DCB"
+    },
+    {
+      "profile": "release-spectral-compare",
+      "target": "almond-math-domain-tests",
+      "mode": "executable",
+      "exitCode": 0,
+      "sha256": "CA583DFCF13D159CEB689DDEFB71EC0469C058D1293611AE64F8E5755554445E"
+    }
+  ],
+  "quality": {
+    "format": "clang-format version 23.1.0 (https://github.com/llvm/llvm-project ea7d852a70e8bdfaf601d6626a760f9771b2c4b4)",
+    "files": 263,
+    "units": 131,
+    "errors": 0,
+    "uniqueDiagnostics": 15138,
+    "byCheck": [
+      {
+        "Name": "readability-identifier-length",
+        "Count": 3188
+      },
+      {
+        "Name": "readability-braces-around-statements",
+        "Count": 2948
+      },
+      {
+        "Name": "cppcoreguidelines-pro-bounds-avoid-unchecked-container-access",
+        "Count": 1826
+      },
+      {
+        "Name": "modernize-use-designated-initializers",
+        "Count": 672
+      },
+      {
+        "Name": "readability-uppercase-literal-suffix",
+        "Count": 602
+      },
+      {
+        "Name": "readability-math-missing-parentheses",
+        "Count": 561
+      },
+      {
+        "Name": "cppcoreguidelines-pro-bounds-constant-array-index",
+        "Count": 544
+      },
+      {
+        "Name": "modernize-use-trailing-return-type",
+        "Count": 507
+      },
+      {
+        "Name": "readability-isolate-declaration",
+        "Count": 308
+      },
+      {
+        "Name": "modernize-avoid-c-style-cast",
+        "Count": 300
+      },
+      {
+        "Name": "readability-trailing-comma",
+        "Count": 281
+      },
+      {
+        "Name": "readability-implicit-bool-conversion",
+        "Count": 252
+      },
+      {
+        "Name": "cppcoreguidelines-pro-bounds-pointer-arithmetic",
+        "Count": 169
+      },
+      {
+        "Name": "performance-enum-size",
+        "Count": 124
+      },
+      {
+        "Name": "bugprone-easily-swappable-parameters",
+        "Count": 96
+      },
+      {
+        "Name": "readability-function-cognitive-complexity",
+        "Count": 95
+      },
+      {
+        "Name": "modernize-use-nodiscard",
+        "Count": 95
+      },
+      {
+        "Name": "bugprone-signed-bitwise",
+        "Count": 85
+      },
+      {
+        "Name": "readability-inconsistent-ifelse-braces",
+        "Count": 56
+      },
+      {
+        "Name": "readability-redundant-typename",
+        "Count": 53
+      },
+      {
+        "Name": "readability-avoid-nested-conditional-operator",
+        "Count": 46
+      },
+      {
+        "Name": "cppcoreguidelines-missing-std-forward",
+        "Count": 41
+      },
+      {
+        "Name": "readability-qualified-auto",
+        "Count": 36
+      },
+      {
+        "Name": "readability-simplify-boolean-expr",
+        "Count": 31
+      },
+      {
+        "Name": "bugprone-throwing-static-initialization",
+        "Count": 29
+      },
+      {
+        "Name": "bugprone-unchecked-optional-access",
+        "Count": 28
+      },
+      {
+        "Name": "cppcoreguidelines-pro-type-member-init",
+        "Count": 25
+      },
+      {
+        "Name": "modernize-use-emplace",
+        "Count": 24
+      },
+      {
+        "Name": "readability-redundant-string-cstr",
+        "Count": 16
+      },
+      {
+        "Name": "cppcoreguidelines-pro-bounds-array-to-pointer-decay",
+        "Count": 14
+      },
+      {
+        "Name": "modernize-use-integer-sign-comparison",
+        "Count": 12
+      },
+      {
+        "Name": "cppcoreguidelines-avoid-do-while",
+        "Count": 12
+      },
+      {
+        "Name": "readability-named-parameter",
+        "Count": 10
+      },
+      {
+        "Name": "bugprone-integer-division",
+        "Count": 10
+      },
+      {
+        "Name": "bugprone-exception-escape",
+        "Count": 9
+      },
+      {
+        "Name": "modernize-use-auto",
+        "Count": 9
+      },
+      {
+        "Name": "readability-static-accessed-through-instance",
+        "Count": 8
+      },
+      {
+        "Name": "readability-suspicious-call-argument",
+        "Count": 8
+      },
+      {
+        "Name": "readability-inconsistent-declaration-parameter-name",
+        "Count": 7
+      },
+      {
+        "Name": "readability-redundant-parentheses",
+        "Count": 6
+      },
+      {
+        "Name": "readability-use-anyofallof",
+        "Count": 4
+      },
+      {
+        "Name": "readability-redundant-member-init",
+        "Count": 4
+      },
+      {
+        "Name": "modernize-use-std-numbers",
+        "Count": 3
+      },
+      {
+        "Name": "readability-redundant-inline-specifier",
+        "Count": 3
+      },
+      {
+        "Name": "modernize-use-ranges",
+        "Count": 3
+      },
+      {
+        "Name": "cppcoreguidelines-init-variables",
+        "Count": 3
+      },
+      {
+        "Name": "portability-simd-intrinsics",
+        "Count": 3
+      },
+      {
+        "Name": "cppcoreguidelines-avoid-const-or-ref-data-members",
+        "Count": 2
+      },
+      {
+        "Name": "bugprone-invalid-enum-default-initialization",
+        "Count": 2
+      },
+      {
+        "Name": "readability-use-concise-preprocessor-directives",
+        "Count": 2
+      },
+      {
+        "Name": "cppcoreguidelines-pro-type-reinterpret-cast",
+        "Count": 2
+      },
+      {
+        "Name": "readability-redundant-qualified-alias",
+        "Count": 1
+      },
+      {
+        "Name": "cppcoreguidelines-non-private-member-variables-in-classes",
+        "Count": 1
+      },
+      {
+        "Name": "bugprone-std-exception-baseclass",
+        "Count": 1
+      },
+      {
+        "Name": "readability-redundant-casting",
+        "Count": 1
+      },
+      {
+        "Name": "bugprone-random-generator-seed",
+        "Count": 1
+      },
+      {
+        "Name": "bugprone-return-const-ref-from-parameter",
+        "Count": 1
+      },
+      {
+        "Name": "modernize-use-std-print",
+        "Count": 1
+      },
+      {
+        "Name": "modernize-concat-nested-namespaces",
+        "Count": 1
+      },
+      {
+        "Name": "cppcoreguidelines-avoid-non-const-global-variables",
+        "Count": 1
+      },
+      {
+        "Name": "cppcoreguidelines-special-member-functions",
+        "Count": 1
+      },
+      {
+        "Name": "cppcoreguidelines-pro-type-vararg",
+        "Count": 1
+      },
+      {
+        "Name": "cppcoreguidelines-explicit-constructor",
+        "Count": 1
+      },
+      {
+        "Name": "cppcoreguidelines-macro-usage",
+        "Count": 1
+      },
+      {
+        "Name": "readability-redundant-lambda-parameter-list",
+        "Count": 1
+      },
+      {
+        "Name": "readability-use-std-min-max",
+        "Count": 1
+      }
+    ]
+  }
+}

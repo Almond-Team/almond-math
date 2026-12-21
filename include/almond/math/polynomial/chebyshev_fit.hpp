@@ -34,9 +34,41 @@ namespace almond::math::polynomial
 		FitStop stop{FitStop::budget};
 	};
 
+	struct DirectCoefficients
+	{
+		template <class T>
+		auto operator()(Nodes nodes, std::span<const T> y, std::span<const T> theta, std::span<T> coefficients) const
+			-> std::expected<void, NumericError>
+		{
+			const auto n = y.size();
+			if (!n || theta.size() != n || coefficients.size() != n)
+				return std::unexpected(NumericError::invalid_argument);
+			const auto degree = n - 1;
+			const bool endpoints = nodes == Nodes::lobatto && degree != 0;
+			for (std::size_t k = 0; k < n; ++k)
+			{
+				T sum{};
+				for (std::size_t i = 0; i < n; ++i)
+				{
+					T value = y[i] * std::cos(T(k) * theta[i]);
+					if (endpoints && (i == 0 || i == degree))
+						value /= 2;
+					sum += value;
+				}
+				if (k == 0 || (endpoints && k == degree))
+					sum /= 2;
+				coefficients[k] = sum * (T{2} / T(endpoints ? degree : n));
+				if (!std::isfinite(coefficients[k]))
+					return std::unexpected(NumericError::out_of_range);
+			}
+			return {};
+		}
+	};
+
 	/// Sample once per node. The midpoint of every adjacent pair is reserved for validation.
-	template <detail::SupportedCoefficient T = double, class F>
-	[[nodiscard]] auto fit_chebyshev(F&& f, Domain d, FitOptions options = {}) -> std::expected<Fit<T>, NumericError>
+	template <detail::SupportedCoefficient T = double, class F, class Transform = DirectCoefficients>
+	[[nodiscard]] auto fit_chebyshev(F&& f, Domain d, FitOptions options = {}, Transform transform = {})
+		-> std::expected<Fit<T>, NumericError>
 	{
 		const auto axis = conversion::parameter<Basis::chebyshev, T>(d);
 		if (!axis)
@@ -72,22 +104,10 @@ namespace almond::math::polynomial
 			report.series = ChebyshevSeries<T>{std::vector<T>(n), d};
 			report.controls = 0;
 			report.estimated_error.reset();
-			for (std::size_t k = 0; k < n; ++k)
-			{
-				T sum{};
-				for (std::size_t i = 0; i < n; ++i)
-				{
-					T value = y[i] * std::cos(T(k) * theta[i]);
-					if (endpoints && (i == 0 || i == degree))
-						value /= 2;
-					sum += value;
-				}
-				if (k == 0 || (endpoints && k == degree))
-					sum /= 2;
-				(*report.series)[k] = sum * (T{2} / T(endpoints ? degree : n));
-				if (!std::isfinite((*report.series)[k]))
-					return std::unexpected(NumericError::out_of_range);
-			}
+			auto computed = transform(options.nodes, std::span<const T>{y}, std::span<const T>{theta},
+			                          std::span<T>{report.series->coefficients});
+			if (!computed)
+				return std::unexpected(computed.error());
 			T maximum{};
 			// A constant has only one node. Use both endpoints to check it.
 			const auto checks = degree ? degree : 2;

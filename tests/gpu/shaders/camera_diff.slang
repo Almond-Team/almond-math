@@ -14,6 +14,53 @@ void put(uint i, float x) { outputs[i] = asuint(x); }
 void put2(uint i, float2 v) { put(i,v.x); put(i+1,v.y); }
 void put3(uint i, float3 v) { put2(i,v.xy); put(i+2,v.z); }
 
+#ifdef FULL_COVARIANCE
+[shader("compute")]
+[numthreads(64,1,1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= params.count) return;
+    uint a = 21*id.x;
+    float3 p = get3(a), u = get3(a+3), l = get3(a+6), v = get3(a+9);
+    float3 du = get3(a+12), dl = get3(a+15), seed = get3(a+18);
+    float4 k = float4(2,4,1,2), model = float4(1,0,-1,0);
+#if FULL_COVARIANCE == 1
+    uint b = 16*id.x;
+    Status status = validateCovariance(u,l);
+    if (!all(isfinite(p)) || !all(isfinite(v)) || !all(isfinite(du)) ||
+        !all(isfinite(dl)) || !all(isfinite(seed))) status = Status.nonFinite;
+    else if (p.z == 0) status = Status.zeroWeight;
+    outputs[b] = uint(status);
+    if (status != Status.ok) return;
+    let c = fwd_diff(pixelCovarianceFull)(diffPair(p,v),diffPair(u,du),diffPair(l,dl),k,model);
+    put3(b+1,c.p);
+    put3(b+4,c.d);
+    var dp = diffPair(p,float3(0));
+    var dr = diffPair(u,float3(0));
+    var ds = diffPair(l,float3(0));
+    bwd_diff(pixelCovarianceFull)(dp,dr,ds,k,model,seed);
+    put3(b+7,dp.d);
+    put3(b+10,dr.d);
+    put3(b+13,ds.d);
+    for (uint j=1;j<16;++j)
+        if (!isfinite(asfloat(outputs[b+j]))) outputs[b] = uint(Status.outOfRange);
+#elif FULL_COVARIANCE == 2
+    put3(3*id.x,pixelCovariance(p,float3(u.x,l.x,l.z),k,model));
+#elif FULL_COVARIANCE == 3
+    put3(3*id.x,pixelCovarianceFull(p,u,l,k,model));
+#elif FULL_COVARIANCE == 4
+    put3(3*id.x,fwd_diff(pixelCovarianceFull)(diffPair(p,v),diffPair(u,du),diffPair(l,dl),k,model).d);
+#else
+    var dp = diffPair(p,float3(0));
+    var dr = diffPair(u,float3(0));
+    var ds = diffPair(l,float3(0));
+    bwd_diff(pixelCovarianceFull)(dp,dr,ds,k,model,seed);
+    put3(9*id.x,dp.d);
+    put3(9*id.x+3,dr.d);
+    put3(9*id.x+6,ds.d);
+#endif
+}
+#else
 [shader("compute")]
 [numthreads(64,1,1)]
 void main(uint3 id : SV_DispatchThreadID)
@@ -87,3 +134,4 @@ void main(uint3 id : SV_DispatchThreadID)
     for (uint j=2;j<42;++j)
         if (!isfinite(asfloat(outputs[b+j]))) outputs[b+1] = uint(Status.outOfRange);
 }
+#endif

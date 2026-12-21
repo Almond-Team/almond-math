@@ -29,6 +29,8 @@ namespace gpu_tests
 	};
 	void measurements(Suite&);
 	void measure_xyz(Suite&);
+	void measure_harmonics(Suite&);
+	void measure_covariance(Suite&);
 	void xyz_comparison_cases();
 	void comparison_cases();
 	void numeric_cases(Suite& suite);
@@ -42,6 +44,8 @@ namespace gpu_tests
 	void color_cases(Suite& suite);
 	void geometry_cases(Suite& suite);
 	void sampling_cases(Suite& suite);
+	void harmonic_cases(Suite& suite);
+	void fourier_cases(Suite& suite);
 	void ga_cases(Suite& suite);
 	void transfer_cases(Suite& suite);
 } // namespace gpu_tests

@@ -1,0 +1,35 @@
+[
+  {
+    "name": "VkFFT",
+    "repository": "DTolm/VkFFT",
+    "revision": "066a17c17068c0f11c9298d848c2976c71fad1c1",
+    "sha256": "9B6A03CCE4A9AAB758B4BB57357CB5E2CC15F4AB6CD00F2E35C37EDF03EC2424",
+    "notice": "LICENSE",
+    "members": [
+      "LICENSE",
+      "vkFFT/"
+    ]
+  },
+  {
+    "name": "pocketfft",
+    "repository": "mreineck/pocketfft",
+    "revision": "2b80f5e8f323e5c5f5aa8f4f579265d9c364728d",
+    "sha256": "32C7ADD122BD69BFA6D748E324A6FD4C011742C2B79CC07CB7AC27C3D8AE2E16",
+    "notice": "LICENSE.md",
+    "members": [
+      "LICENSE.md",
+      "pocketfft_hdronly.h"
+    ]
+  },
+  {
+    "name": "MikkTSpace",
+    "repository": "mmikk/MikkTSpace",
+    "revision": "3e895b49d05ea07e4c2133156cfa94369e19e409",
+    "sha256": "AEBA65DDEE85A679133D510D71D00B108F603752F90B15B9ECF7777033F6E351",
+    "notice": "mikktspace.h",
+    "members": [
+      "mikktspace.h",
+      "mikktspace.c"
+    ]
+  }
+]

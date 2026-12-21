@@ -1,0 +1,9 @@
+# Experimental Clifford Fourier transform
+
+Include `almond/math/experimental/clifford/fourier/transform.hpp` explicitly. The scope is Cl(3,0), FP64, periodic lines and x-fastest images. No stable header includes this experiment. Neither the central pseudoscalar argument nor the four channels generalize unchanged to PGA or CGA.
+
+The direct sum multiplies each sample on the right by exp(−Iθ), I=e123. The plan groups blade masks as (0,7), (1,6), (2,−5), (4,3), where −5 negates the e13 coefficient. Sparse values are first expanded by support. With a unit e2 at index 1 of 4 the first positive frequency is +e13. Forward and inverse use the CPU FFT normalization options. The unnormalized pair multiplies by the pixel count.
+
+Supply disjoint scratch of `plan.scratch_size()` complex pairs. For a periodic derivative pass `Derivative{axis,period,Nyquist::zero}` to forward execution and then invert. Signed frequency k contributes I·2πk/period. The zero policy gives the real trigonometric interpolant derivative at the samples. The negative policy assigns −N/2 to an unpaired even-length Nyquist bin and can mix grades. Windowed transforms, Clifford wavelets and PDE solvers remain outside this API.
+
+Run the domain tests and `./tools/spectral/series.ps1 -Suite clifford` after building release-benchmarks. [Two series](clifford.csv) cover embedded scalars and mixed grades. At 64 mixed samples the allocating direct oracle took 590–592 µs against 6.11–6.14 µs for the prepared four-channel path including conversion. Repacking each sample to a local channel tuple took 82–89 ns for the entire line and unpacking 79–80 ns, including clock overhead. Those microbenchmarks exclude the planar scatter/gather in the FFT. RMS component disagreement was 5.49e−14 or less. This comparison measures a direct geometric sum against a prepared FFT, with no claim about specialized Clifford kernels.

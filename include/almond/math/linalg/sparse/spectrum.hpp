@@ -16,6 +16,8 @@ namespace almond::math::linalg::sparse
 		Index iterations{}, solves{};
 		bool cuts_cluster{};
 		Matrix mass;
+		double cluster_tolerance{};
+		bool right_confirmed{};
 		Result<Vector> project(Input x, Index begin, Index end) const;
 		Result<Vector> coefficients(Input x) const;
 		Result<Vector> reconstruct(Input weights) const;

@@ -218,6 +218,8 @@ namespace almond::math::linalg::sparse
 				out.iterations = iteration;
 				out.solves = workspace.counters.solves;
 				out.mass = m;
+				out.cluster_tolerance = opt.cluster;
+				out.right_confirmed = !out.cuts_cluster;
 				q.resize(count);
 				out.modes = std::move(q);
 				return out;

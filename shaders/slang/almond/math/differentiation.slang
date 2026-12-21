@@ -1,3 +1,4 @@
+import almond.math.types;
 import almond.math.numeric;
 
 namespace almond
@@ -59,5 +60,43 @@ namespace almond
         float a = fwd_diff(fwd_diff(quotient))(x,z).d.d;
         float b = fwd_diff(fwd_diff(quotient))(y,z).d.d;
         return float2(a*k.x,b*k.y*model.z);
+    }
+}
+
+namespace almond
+{
+    // Test the Schur complement of the largest diagonal after a relative shift.
+    // The shift only enters this decision. The projection uses the unmodified matrix.
+    public Status validateCovariance(float3 upper, float3 lower)
+    {
+        if (!all(isfinite(upper)) || !all(isfinite(lower))) return Status.nonFinite;
+        float3 mag = max(abs(upper), abs(lower));
+        float scale = max(mag.x, max(mag.y, mag.z));
+        if (scale == 0) return Status.ok;
+        float3 a = upper / scale, b = lower / scale;
+        const float tol = 8e-6f;
+        float x = a.x + tol, y = b.x + tol, z = b.z + tol;
+        if (min(x,min(y,z)) < 0) return Status.invalid;
+        float xy = a.y, xz = a.z, yz = b.y;
+        if (y > x) { float t=x; x=y; y=t; t=xz; xz=yz; yz=t; }
+        if (z > x) { float t=x; x=z; z=t; t=xy; xy=yz; yz=t; }
+        if (x == 0) return Status.invalid;
+        y -= xy*xy/x;
+        z -= xz*xz/x;
+        yz -= xy*xz/x;
+        return y >= 0 && z >= 0 && y*z >= yz*yz ? Status.ok : Status.invalid;
+    }
+
+    // Independent entries upper=(xx,xy,xz), lower=(yy,yz,zz). Output=(xx,xy,yy).
+    [Differentiable]
+    public float3 pixelCovarianceFull(float3 p, float3 upper, float3 lower,
+                                      no_diff float4 k, no_diff float4 model)
+    {
+        float w = p.z * model.x + model.y;
+        float2 s = k.xy * float2(1, model.z) / w;
+        float2 d = -s * p.xy * model.x / w;
+        return float3(s.x*s.x*upper.x + 2*s.x*d.x*upper.z + d.x*d.x*lower.z,
+                      s.x*s.y*upper.y + s.x*d.y*upper.z + s.y*d.x*lower.y + d.x*d.y*lower.z,
+                      s.y*s.y*lower.x + 2*s.y*d.y*lower.y + d.y*d.y*lower.z);
     }
 }

@@ -3,6 +3,14 @@
 
 #include "../cases/blue_tile.hpp"
 #include "almond/math/sampling.hpp"
+#include "area_cases.hpp"
+#include "categorical_cases.hpp"
+#include "distribution_cases.hpp"
+#include "geometric_cases.hpp"
+#include "mis_cases.hpp"
+#include "philox_cases.hpp"
+#include "sobol_cases.hpp"
+#include "statistics_cases.hpp"
 #include "suite.hpp"
 namespace gpu_tests
 {
@@ -103,6 +111,14 @@ namespace gpu_tests
 		for (auto kind : {"source", "ir"})
 		{
 			auto dir = s.root / "precise-column" / kind;
+			area_cases(s, dir);
+			categorical_cases(s, dir);
+			distribution_cases(s, dir);
+			geometric_cases(s, dir);
+			mis_cases(s, dir);
+			philox_cases(s, dir);
+			sobol_cases(s, dir);
+			statistics_cases(s, dir);
 			Words indices(65536);
 			std::iota(indices.begin(), indices.end(), 0);
 			samples(s, dir, indices, 64, true);

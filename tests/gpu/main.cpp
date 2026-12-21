@@ -2,6 +2,13 @@
 #include <string_view>
 
 #include "suite.hpp"
+#ifdef ALMOND_TEST_VKFFT
+#include "../comparison/providers.hpp"
+namespace gpu_tests
+{
+	void fft_matrix(Suite&, std::string_view);
+}
+#endif
 auto main(int argc, char** argv) -> int
 {
 	using namespace gpu_tests;
@@ -10,13 +17,20 @@ auto main(int argc, char** argv) -> int
 	{
 		require(argc > 1, "provide the directory from tools/gpu/build.ps1");
 		std::string uuid;
-		bool xyz = false;
+#ifdef ALMOND_TEST_VKFFT
+		std::string_view fft;
+#endif
+		bool cov = false, xyz = false, sh = false;
 		bool validation = false, inject = false, timestamps = true, offline = false, external = false, measure = false;
 		for (int i = 2; i < argc; ++i)
 		{
 			std::string_view arg = argv[i];
 			if (arg.starts_with("--uuid="))
 				uuid = arg.substr(7);
+#ifdef ALMOND_TEST_VKFFT
+			else if (arg.starts_with("--fft="))
+				fft = arg.substr(6);
+#endif
 			else if (arg == "--validation")
 				validation = true;
 			else if (arg == "--inject")
@@ -31,10 +45,16 @@ auto main(int argc, char** argv) -> int
 				measure = true;
 			else if (arg == "--measure-xyz")
 				xyz = true;
+			else if (arg == "--measure-covariance")
+				cov = true;
+			else if (arg == "--measure-sh")
+				sh = true;
 			else
 				require(false, "unknown argument");
 		}
-		require(!xyz || !(measure || external || offline || inject), "incompatible XYZ arguments");
+		require(!(cov || sh || xyz) ||
+		            !(measure || external || offline || inject || (xyz && sh) || (cov && (xyz || sh))),
+		        "incompatible measurement arguments");
 		if (external)
 		{
 			Host host(uuid, validation, timestamps);
@@ -53,6 +73,10 @@ auto main(int argc, char** argv) -> int
 			host.finish();
 			return 0;
 		}
+#ifdef ALMOND_TEST_VKFFT
+		require(almond::math::tests::pocketfft_control(), "pocketfft reference");
+		require(almond::math::tests::vkfft_control(), "VkFFT/glslang provider");
+#endif
 		comparison_cases();
 		xyz_comparison_cases();
 		vulkan_cases();
@@ -62,6 +86,29 @@ auto main(int argc, char** argv) -> int
 			return 0;
 		Host host(uuid, validation, timestamps);
 		Suite suite{host, argv[1], inject};
+#ifdef ALMOND_TEST_VKFFT
+		if (!fft.empty())
+		{
+			fft_matrix(suite, fft);
+			host.finish();
+			std::cout << "completed\tfft\n";
+			return 0;
+		}
+#endif
+		if (cov)
+		{
+			measure_covariance(suite);
+			host.finish();
+			std::cout << "completed\tcovariance\n";
+			return 0;
+		}
+		if (sh)
+		{
+			measure_harmonics(suite);
+			host.finish();
+			std::cout << "completed\tsh\n";
+			return 0;
+		}
 		if (xyz)
 		{
 			measure_xyz(suite);
@@ -88,6 +135,8 @@ auto main(int argc, char** argv) -> int
 		color_cases(suite);
 		geometry_cases(suite);
 		sampling_cases(suite);
+		harmonic_cases(suite);
+		fourier_cases(suite);
 		ga_cases(suite);
 		host.finish();
 		std::cout << "completed\thardware\n";

@@ -10,6 +10,10 @@
 
 namespace gpu_tests
 {
+	namespace device
+	{
+		struct Context;
+	}
 	struct Pipeline
 	{
 		Path shader;
@@ -52,6 +56,8 @@ namespace gpu_tests
 		auto run(const Pipeline& pipeline, std::span<const std::uint32_t> input, std::size_t output_words,
 		         unsigned count, Times* times = nullptr) -> Words;
 		void finish();
+		auto context() const -> device::Context;
 		void xyz(const Pipeline&, unsigned count, const Series&);
+		void repeat(const Pipeline&, std::size_t input_words, std::size_t output_words, unsigned count, const Series&);
 	};
 } // namespace gpu_tests

@@ -1,0 +1,125 @@
+{
+  "revision": "2f841de01439878756704daccf006e1dedd31f3e",
+  "rows": [
+    {
+      "profile": "debug",
+      "target": "domain-tests",
+      "sha256": "7AB3241CD1D5BBB2668F76CA3B2870384D13CA49F0894AAAC1EAFBB7D7C62312",
+      "arguments": [],
+      "exitCode": 0
+    },
+    {
+      "profile": "debug",
+      "target": "numerical-tests",
+      "sha256": "184DE7A46535901E3CE9AB4B75D77F9EC7807EFBA6B2E6956478AE72F8D1E554",
+      "arguments": [],
+      "exitCode": 0
+    },
+    {
+      "profile": "debug",
+      "target": "ga-consumers",
+      "sha256": "CF8049B0AA729274E6A55FA87A3A671D2ABB7A0710E7054AEC9671E244D8BA98",
+      "arguments": [],
+      "exitCode": 0
+    },
+    {
+      "profile": "debug",
+      "target": "graphics-example",
+      "sha256": "A1CFBF25B38B53B97375147649688F36F77BF448CDE94009949A9F18E773F5E2",
+      "arguments": [],
+      "exitCode": 0
+    },
+    {
+      "profile": "release-batch",
+      "target": "google-benchmarks",
+      "sha256": "24681D8A686C9BD1AD3B5CF91E91FD00C5E413268464F470F444E632458F5DCD",
+      "arguments": [
+        "--benchmark_filter=^lab/xyz/f32/strict/soa/public/257/real_time$",
+        "--benchmark_min_time=0.01s",
+        "--benchmark_out=D:\\Programming\\Almond-Team\\almond-math/build/spectral/baseline/release-batch.json",
+        "--benchmark_out_format=json"
+      ],
+      "exitCode": 0,
+      "benchmark": "lab/xyz/f32/strict/soa/public/257/real_time"
+    },
+    {
+      "profile": "release-batch",
+      "target": "catch2-benchmarks",
+      "sha256": "8D5CF795BF64EB4271532897559CA36DFA46E089BF9A3D79AD2E5CE2D6EB6865",
+      "arguments": [
+        "[benchmark]",
+        "--benchmark-samples",
+        "5",
+        "--benchmark-warmup-time",
+        "10"
+      ],
+      "exitCode": 0
+    },
+    {
+      "profile": "release-benchmarks",
+      "target": "google-benchmarks",
+      "sha256": "AA80BCE4E79F6D2771047FA2224DDC2AEA01230E61AE2EAEEF0D5ACEA04BDB54",
+      "arguments": [
+        "--benchmark_filter=^ad/camera/point/real_time$",
+        "--benchmark_min_time=0.01s",
+        "--benchmark_out=D:\\Programming\\Almond-Team\\almond-math/build/spectral/baseline/release-benchmarks.json",
+        "--benchmark_out_format=json"
+      ],
+      "exitCode": 0,
+      "benchmark": "ad/camera/point/real_time"
+    },
+    {
+      "profile": "release-benchmarks",
+      "target": "catch2-benchmarks",
+      "sha256": "2597A44D7771CE1EE8325385B052F495CA2417AD9CD874E5F568B048627EB59D",
+      "arguments": [
+        "[benchmark]",
+        "--benchmark-samples",
+        "5",
+        "--benchmark-warmup-time",
+        "10"
+      ],
+      "exitCode": 0
+    },
+    {
+      "profile": "debug-gpu",
+      "target": "debug-gpu",
+      "sha256": "59E02FFB468608E3AAE6F6ED7DC5B0AA8C3EC675BCA27D52ECB0AAEDB1FF7B65",
+      "manifest": "F26C06EF91767953539DB5287B97E03F06C38B27DE5DF3244AD4EAAFB80E73A8",
+      "device": "device\t8680a3460c0000000002000000000000\tIntel(R) UHD Graphics\t1661876\t0\t36\t52.083332061767578",
+      "checks": 31282,
+      "xyz": 0,
+      "unavailable": [
+        "fp32-observation\tseparate=0\tmad=0\tstrict-fma=unavailable"
+      ],
+      "excluded": [],
+      "exitCode": 0
+    },
+    {
+      "profile": "release-gpu",
+      "target": "release-gpu",
+      "sha256": "B009563BAC3AD489BEC1C419A90EC1C52E8E040ADE5B80E8DF2C042781A733F4",
+      "manifest": "F26C06EF91767953539DB5287B97E03F06C38B27DE5DF3244AD4EAAFB80E73A8",
+      "device": "device\t8680a3460c0000000002000000000000\tIntel(R) UHD Graphics\t1661876\t0\t36\t52.083332061767578",
+      "checks": 31282,
+      "xyz": 0,
+      "unavailable": [
+        "fp32-observation\tseparate=0\tmad=0\tstrict-fma=unavailable"
+      ],
+      "excluded": [],
+      "exitCode": 0
+    },
+    {
+      "profile": "release-gpu",
+      "target": "xyz",
+      "sha256": "B009563BAC3AD489BEC1C419A90EC1C52E8E040ADE5B80E8DF2C042781A733F4",
+      "manifest": "F26C06EF91767953539DB5287B97E03F06C38B27DE5DF3244AD4EAAFB80E73A8",
+      "device": "device\t8680a3460c0000000002000000000000\tIntel(R) UHD Graphics\t1661876\t0\t36\t52.083332061767578",
+      "checks": 0,
+      "xyz": 56,
+      "unavailable": [],
+      "excluded": [],
+      "exitCode": 0
+    }
+  ]
+}

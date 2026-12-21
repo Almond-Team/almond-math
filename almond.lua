@@ -5,7 +5,7 @@ workspace "almond-math"
     defaultprofile "debug"
     options {
         ffi = false, tests = false, benchmarks = false, eigen = false,
-        spirv = false, vulkan = false, gpu_tests = false,
+        spirv = false, vulkan = false, gpu_tests = false, spectral_compare = false, vkfft_compare = false,
         batch_lab = false, batch_highway = false, batch_xsimd = false, ad_compare = false,
         multiprecision = false, exact = false, mpfr = false, numerical_compare = false,
         compact_compare = false, predicate_compare = false, ceres_compare = false, smooth_compare = false,
@@ -17,7 +17,8 @@ workspace "almond-math"
         components = {
             "almond-math-core", "almond-math", "almond-math-ffi", "almond-math-batch", "almond-math-graph",
             "almond-math-gpu", "almond-math-spirv", "almond-math-vulkan",
-            "almond-math-spectral", "almond-math-discrete",
+            "almond-math-spectral", "almond-math-discrete", "almond-math-transforms", "almond-math-stochastic",
+            "almond-math-tangents",
         },
     }
 
@@ -34,6 +35,14 @@ profile "debug-gpu"
 profile "release-gpu"
     mode "release"
     profilesettings { options = { spirv = true, vulkan = true, gpu_tests = true } }
+
+profile "release-spectral-compare"
+    mode "release"
+    profilesettings { options = { spectral_compare = true } }
+
+profile "release-gpu-compare"
+    mode "release"
+    profilesettings { options = { spirv = true, vulkan = true, gpu_tests = true, vkfft_compare = true } }
 
 profile "debug-tests"
     mode "debug"
@@ -243,12 +252,41 @@ project "almond-math-discrete"
               "include/almond/math/linalg/sparse/**/*.hpp" }
     publicincludedirs { "include" }
 
+project "almond-math-tangents"
+    targetsettings {
+        kind = "static",
+        public_deps = { "almond-math-core" },
+        private_includes = { "third_party/mikktspace" },
+        sources = { "third_party/mikktspace/mikktspace.c", "src/geometry/tangents.cpp" },
+        cflags = { "/fp:precise" },
+    }
+
+project "almond-math-transforms"
+    targetsettings {
+        kind = "static",
+        public_deps = { "almond-math-core" },
+    }
+    files { "src/spectral/*.cpp" }
+    headers { "include/almond/math/spectral/**/*.hpp", "include/almond/math/polarization/**/*.hpp" }
+    publicincludedirs { "include" }
+
+project "almond-math-stochastic"
+    targetsettings {
+        kind = "static",
+        public_deps = { "almond-math-core" },
+    }
+    files { "src/probability/*.cpp" }
+    headers { "include/almond/math/probability/**/*.hpp", "include/almond/math/sampling/**/*.hpp",
+              "include/almond/math/statistics/**/*.hpp", "include/almond/math/monte_carlo/**/*.hpp" }
+    publicincludedirs { "include" }
+
 project "almond-math-batch"
     targetsettings {
         kind = "static",
         public_deps = { "almond-math-core" },
     }
     files { "src/batch.cpp", "src/batch_actions.cpp", "src/batch_sampling.cpp", "src/batch_skinning.cpp", "src/batch_rsqrt.cpp", "src/batch_rsqrt_avx.cpp" }
+    files { "src/batch_philox.cpp" }
     headers { "include/almond/math/batch.hpp", "include/almond/math/batch/**/*.hpp" }
     publicincludedirs { "include" }
 
@@ -289,12 +327,28 @@ project "almond-math-vulkan"
 project "almond-math-gpu-tests"
     kind "test"
     targetwhen { options = { gpu_tests = true } }
-    targetdeps { "almond-math-spirv", "almond-math-vulkan", "almond-math-batch" }
+    targetdeps { "almond-math-spirv", "almond-math-vulkan", "almond-math-batch", "almond-math-stochastic",
+                 "almond-math-discrete", "almond-math-transforms" }
     files { "tests/gpu/**/*.cpp" }
     sdk_paths(true)
     syslinks { "vulkan-1" }
     targetvariant { when = { profiles = { "debug-gpu" } }, syslinks = { "SPIRV-Toolsd", "spirv-cross-cored" } }
-    targetvariant { when = { profiles = { "release-gpu" } }, syslinks = { "SPIRV-Tools", "spirv-cross-core" } }
+    targetvariant { when = { profiles = { "release-gpu", "release-gpu-compare" } }, syslinks = { "SPIRV-Tools", "spirv-cross-core" } }
+    targetvariant {
+        when = { options = { vkfft_compare = true } },
+        private_defines = { "ALMOND_TEST_VKFFT" },
+        private_includes = {
+            "build/spectral/providers/VkFFT/vkFFT", "build/spectral/providers/pocketfft",
+        },
+        sources = { "tests/comparison/vkfft.cpp", "tests/comparison/pocketfft.cpp" },
+        syslinks = { "glslang", "MachineIndependent", "GenericCodeGen", "OSDependent", "SPIRV", "SPIRV-Tools-opt" },
+    }
+    if sdk and sdk ~= "" then
+        targetvariant {
+            when = { options = { vkfft_compare = true } },
+            external_includes = { pathjoin(sdk, "Include/glslang/Include") },
+        }
+    end
 
 project "almond-math-graphics-example"
     kind "test"
@@ -328,7 +382,75 @@ project "almond-math-ffi"
 
 project "almond-math-domain-tests"
     kind "test"
+    targetvariant {
+        when = { options = { spectral_compare = true } },
+        private_defines = { "ALMOND_TEST_POCKETFFT" },
+        private_includes = { "build/spectral/providers/pocketfft" },
+        sources = { "tests/comparison/pocketfft.cpp" },
+    }
     files {
+        "tests/spectral_layout.cpp",
+        "tests/probability_measures.cpp",
+        "tests/univariate.cpp",
+        "tests/count_law.cpp",
+        "tests/continuous_law.cpp",
+        "tests/gamma_laws.cpp",
+        "tests/von_mises_fisher.cpp",
+        "tests/law_composition.cpp",
+        "tests/dense_cholesky.cpp",
+        "tests/multivariate_normal.cpp",
+        "tests/streaming_moments.cpp",
+        "tests/histogram.cpp",
+        "tests/categorical.cpp",
+        "tests/geometric_draws.cpp",
+        "tests/spectral_consumers.cpp",
+        "tests/clifford_fourier.cpp",
+        "tests/random_fields.cpp",
+        "tests/point_processes.cpp",
+        "tests/chain_statistics.cpp",
+        "tests/finite_chains.cpp",
+        "tests/spherical_details.cpp",
+        "tests/wavelet_mesh.cpp",
+        "tests/wavelet_grid.cpp",
+        "tests/fft_schedule.cpp",
+        "tests/device_factors.cpp",
+        "tests/fft_products.cpp",
+        "tests/fft_chebyshev.cpp",
+        "tests/cosine_fft.cpp",
+        "tests/split_fft.cpp",
+        "tests/tensor_fft.cpp",
+        "tests/real_fft.cpp",
+        "tests/complex_fft.cpp",
+        "tests/direct_fourier.cpp",
+        "tests/fourier_layout.cpp",
+        "tests/psh_batch.cpp",
+        "tests/psh_filter.cpp",
+        "tests/psh_projection.cpp",
+        "tests/mueller.cpp",
+        "tests/stokes.cpp",
+        "tests/sh_filter.cpp",
+        "tests/sh_diff.cpp",
+        "tests/sh_rotation.cpp",
+        "tests/sh_gram.cpp",
+        "tests/sh_projection.cpp",
+        "tests/sh_basis.cpp",
+        "tests/sampling_budget.cpp",
+        "tests/sampling_estimates.cpp",
+        "tests/variance_reduction.cpp",
+        "tests/mis.cpp",
+        "tests/importance.cpp",
+        "tests/surface_attributes.cpp",
+        "tests/surface_draws.cpp",
+        "tests/simplex_draws.cpp",
+        "tests/sampling_v1.cpp",
+        "tests/philox.cpp",
+        "tests/stratified.cpp",
+        "tests/stream_ids.cpp",
+        "tests/tangent_input.cpp",
+        "tests/tangent_generation.cpp",
+        "tests/tangent_indexing.cpp",
+        "tests/operation_buffers.cpp",
+        "tests/spectral_peer.cpp",
         "tests/foundations_layout.cpp",
         "tests/surface_consumers.cpp",
         "tests/stokes_solution.cpp",
@@ -439,7 +561,10 @@ project "almond-math-domain-tests"
         "tests/domain_tests.cpp",
         "tests/gpu_layout.cpp",
     }
-    targetdeps { "almond-math-batch", "almond-math-gpu", "almond-math-graph", "almond-math-discrete" }
+    targetdeps {
+        "almond-math-batch", "almond-math-gpu", "almond-math-graph", "almond-math-discrete",
+        "almond-math-transforms", "almond-math-stochastic", "almond-math-tangents",
+    }
 
 -- tools/calculus/providers.ps1 exports these two immutable Git trees.
 local function ad_providers(source)
@@ -514,6 +639,9 @@ project "almond-math-google-benchmarks"
             "benchmarks/batch/cpp.cpp", "benchmarks/batch/suite.cpp", "benchmarks/batch/sse2.cpp",
             "benchmarks/batch/distributions.cpp",
             "benchmarks/batch/layouts.cpp",
+            "benchmarks/batch/stream_soa.cpp", "benchmarks/batch/stream_scalar.cpp", "benchmarks/batch/stream_google.cpp",
+            "benchmarks/batch/fft_scalar.cpp", "benchmarks/batch/fft_independent.cpp",
+            "benchmarks/batch/fft_adjacent.cpp", "benchmarks/batch/fft_google.cpp",
         },
         cxxflags = { "/fp:precise", "/arch:SSE2" },
         deps = { "almond-batch-lab-avx2" },
@@ -548,14 +676,30 @@ project "almond-math-google-benchmarks"
         "benchmarks/geometry_google.cpp",
         "benchmarks/discrete_google.cpp",
         "benchmarks/surface_spin_google.cpp",
+        "benchmarks/tangent_stages_google.cpp",
         "benchmarks/numeric_google.cpp",
         "benchmarks/numerical_cost_google.cpp",
+        "benchmarks/spectral/fourier_google.cpp", "benchmarks/spectral/sampling_google.cpp",
+        "benchmarks/spectral/probability_google.cpp",
+        "benchmarks/spectral/surface_google.cpp",
+        "benchmarks/spectral/lighting_google.cpp",
+        "benchmarks/spectral/sh_google.cpp",
+        "benchmarks/spectral/psh_google.cpp",
+        "benchmarks/spectral/fft_phases_google.cpp",
+        "benchmarks/spectral/clifford_google.cpp",
+        "benchmarks/spectral/fields_google.cpp",
+        "benchmarks/spectral/modes_google.cpp",
+        "benchmarks/spectral/points_google.cpp",
+        "benchmarks/spectral/markov_google.cpp",
+        "benchmarks/spectral/sphere_google.cpp",
+        "benchmarks/spectral/wavelets_google.cpp",
         "benchmarks/polynomial_google.cpp",
         "benchmarks/interpolation_google.cpp", "benchmarks/batch_sampling_google.cpp",
         "benchmarks/batch_google.cpp",
         "benchmarks/cpu_coverage_google.cpp",
     }
-    targetdeps { "almond-math-batch", "almond-math-graph", "almond-math-discrete" }
+    targetdeps { "almond-math-batch", "almond-math-graph", "almond-math-discrete", "almond-math-stochastic",
+                 "almond-math-tangents", "almond-math-transforms" }
 
 project "almond-math-catch2-benchmarks"
     kind "benchmark"
@@ -563,7 +707,9 @@ project "almond-math-catch2-benchmarks"
     files { "benchmarks/core_catch2.cpp", "benchmarks/matrix_action.cpp", "benchmarks/algebra_catch2.cpp" }
     files { "benchmarks/geometry_catch2.cpp" }
     files { "benchmarks/numerical_cost_catch2.cpp" }
-    targetdeps { "almond-math-discrete" }
+    files { "benchmarks/spectral/fourier_catch2.cpp", "benchmarks/spectral/sampling_catch2.cpp" }
+    files { "benchmarks/spectral/fft_catch2.cpp" }
+    targetdeps { "almond-math-discrete", "almond-math-stochastic", "almond-math-transforms" }
 
 project "almond-math-eigen"
     targetsettings {
@@ -588,6 +734,7 @@ project "almond-math-eigen-tests"
     targetwhen { options = { eigen = true } }
     files {
         "tests/eigen_tests.cpp",
+        "tests/eigen_cholesky.cpp",
         "tests/eigen_smoke.cpp",
         "tests/eigen_numerical.cpp",
         "tests/eigen_spectral.cpp",

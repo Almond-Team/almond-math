@@ -1,0 +1,13 @@
+{
+    "protocol": "irradiance-v1",
+    "seed": 123456789,
+    "replicates": 16,
+    "budgets": [64,128,256,512,1024,2048,4096],
+    "methods": ["mc","mis","qmc","rqmc"],
+    "reference": "2*pi",
+    "targetRmse": 0.1,
+    "familyAlpha": 0.001,
+    "checks": "Hoeffding for MC and MIS means across all 14 budgets, range widths 9*pi and 18*pi. QMC and RQMC are descriptive only.",
+    "randomization": "MC and MIS replicate r, RQMC eight independent scrambles starting at 8*r. QMC one prefix.",
+    "failure": "Fail the series on any invalid observation, missing row or failed bound. No replacement keys."
+}

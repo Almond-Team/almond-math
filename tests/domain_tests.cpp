@@ -5,8 +5,15 @@
 #include "almond/math/ga/clifford_space.hpp"
 #include "almond/math/ga/multivector.hpp"
 #include "almond/math/linalg/vector.hpp"
+#include "fourier_cases.hpp"
+#include "harmonic_cases.hpp"
 #include "runtime_cases.hpp"
+#include "sampling_cases.hpp"
+#include "tangent_cases.hpp"
 #include "test_runner.hpp"
+#ifdef ALMOND_TEST_POCKETFFT
+#include "comparison/providers.hpp"
+#endif
 
 namespace
 {
@@ -38,6 +45,53 @@ auto main() -> int
 {
 	using namespace almond::math::tests;
 	return run_cases({
+#ifdef ALMOND_TEST_POCKETFFT
+		{pocketfft_control, "Independent FFT reference failed.\n"},
+#endif
+		{spectral_layout, "Spectral and probability layout checks failed.\n"},
+		{spectral_consumers, "spectral_consumers checks failed.\n"},
+		{clifford_fourier, "clifford_fourier checks failed.\n"},
+		{random_fields, "random_fields checks failed.\n"},
+		{point_processes, "point_processes checks failed.\n"},
+		{chain_statistics, "chain_statistics checks failed.\n"},
+		{finite_chains, "finite_chains checks failed.\n"},
+		{spherical_details, "spherical_details checks failed.\n"},
+		{wavelet_mesh, "wavelet_mesh checks failed.\n"},
+		{wavelet_grid, "wavelet_grid checks failed.\n"},
+		{fft_schedule, "fft_schedule checks failed.\n"},
+		{device_factors, "device_factors checks failed.\n"},
+		{fft_products, "fft_products checks failed.\n"},
+		{fft_chebyshev, "fft_chebyshev checks failed.\n"},
+		{cosine_fft, "cosine_fft checks failed.\n"},
+		{split_fft, "split_fft checks failed.\n"},
+		{tensor_fft, "tensor_fft checks failed.\n"},
+		{real_fft, "real_fft checks failed.\n"},
+		{complex_fft, "complex_fft checks failed.\n"},
+		{direct_fourier, "direct_fourier checks failed.\n"},
+		{fourier_layout, "fourier_layout checks failed.\n"},
+		{psh_batch, "psh_batch checks failed.\n"},
+		{psh_filter, "psh_filter checks failed.\n"},
+		{psh_projection, "psh_projection checks failed.\n"},
+		{mueller, "mueller checks failed.\n"},
+		{stokes, "stokes checks failed.\n"},
+		{sh_filter, "sh_filter checks failed.\n"},
+		{sh_diff, "sh_diff checks failed.\n"},
+		{sh_rotation, "sh_rotation checks failed.\n"},
+		{sh_gram, "sh_gram checks failed.\n"},
+		{sh_projection, "sh_projection checks failed.\n"},
+		{sh_basis, "sh_basis checks failed.\n"},
+		{sampling_budget, "sampling_budget checks failed.\n"},
+		{sampling_estimates, "sampling_estimates checks failed.\n"},
+		{variance_reduction, "variance_reduction checks failed.\n"},
+		{mis, "mis checks failed.\n"},
+		{importance, "importance checks failed.\n"},
+		{surface_attributes, "surface_attributes checks failed.\n"},
+		{surface_draws, "surface_draws checks failed.\n"},
+		{simplex_draws, "simplex_draws checks failed.\n"},
+		{geometric_draws, "geometric_draws checks failed.\n"},
+		{tangent_input, "Tangent input validation failed.\n"},
+		{tangent_generation, "MikkTSpace comparison failed.\n"},
+		{tangent_indexing, "Tangent reindexing failed.\n"},
 		{algebra_layout, "algebra_layout checks failed.\n"},
 		{surface_consumers, "surface_consumers checks failed.\n"},
 		{stokes_solution, "stokes_solution checks failed.\n"},

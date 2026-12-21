@@ -223,6 +223,10 @@ namespace batch_lab
 	}
 	void register_candidates()
 	{
+#ifdef ALMOND_SPECTRAL_CONTROLS
+		const auto scalar = scalar_xyz();
+		sizes(benchmark::RegisterBenchmark("lab/xyz/f32/strict/soa/scalar", evaluate<float>, cases[0], scalar));
+#endif
 		std::vector<Path> paths{cpp(), sse2()};
 		if (am::batch::detail::cpu().wide_profile())
 			paths.push_back(avx2());

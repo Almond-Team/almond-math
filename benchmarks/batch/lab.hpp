@@ -46,6 +46,9 @@ namespace batch_lab
 		std::size_t packing_width = width > 1 ? width / 2 : 1;
 	};
 	auto cpp() -> Path;
+#ifdef ALMOND_SPECTRAL_CONTROLS
+	auto scalar_xyz() -> Path;
+#endif
 	auto sse2() -> Path;
 	auto avx2() -> Path;
 	auto highway() -> Path;

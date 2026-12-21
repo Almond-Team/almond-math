@@ -3,6 +3,7 @@
 #include <cmath>
 #include <limits>
 
+#include "camera_full_cases.hpp"
 #include "suite.hpp"
 
 namespace gpu_tests
@@ -224,8 +225,15 @@ namespace gpu_tests
 				});
 		}
 	} // namespace
+	void measure_covariance(Suite& suite)
+	{
+		covariance::measure(suite);
+	}
 	void camera_diff_cases(Suite& suite)
 	{
+		for (auto kind : {"source", "ir"})
+			for (auto n : {0u, 1u, 22u})
+				covariance::exercise(suite, kind, n);
 		for (auto kind : {"source", "ir"})
 			for (auto n : {0u, 1u, full_count})
 				exercise(suite, std::string{"precise-column/"} + kind + "/camera_diff.spv", n);

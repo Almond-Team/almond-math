@@ -6,7 +6,7 @@ $r=Get-Content -LiteralPath $Report -Raw | ConvertFrom-Json -AsHashtable
 $lines=Get-Content -LiteralPath $r.log
 $check="$PSScriptRoot/check-camera-diff.ps1"
 $valid=& $check -Lines $lines -Programs $r.programs -Package $r.package
-if ($valid.records -ne 11896) {throw 'Unexpected valid result set'}
+if ($valid.records -ne 12452) {throw 'Unexpected valid result set'}
 function Assert-CameraRejected([string[]]$Data,$Programs,[string]$Pattern) {
     try {
         $null=& $check -Lines $Data -Programs $Programs -Package $r.package
@@ -33,3 +33,5 @@ $copy[$index]=$copy[$index] -replace '[^\t]+$','99'
 Assert-CameraRejected $copy $r.programs 'Mismatch .*D2'
 Assert-CameraRejected ($lines -notmatch '^device\s') $r.programs 'device identity'
 Assert-CameraRejected ($lines -notmatch '/ir/camera_diff.spv') $r.programs 'Missing empty'
+Assert-CameraRejected ($lines -notmatch '/ir/camera_full.spv') $r.programs 'Missing empty'
+Assert-CameraRejected ($lines -notmatch '^diff-result\s.*camera_full.spv\s22\s0\sVJP\s11\s') $r.programs 'Missing camera differential'

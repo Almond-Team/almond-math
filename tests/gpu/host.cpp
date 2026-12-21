@@ -7,6 +7,7 @@
 
 #include "almond/math/interop/spirv/inspect.hpp"
 #include "almond/math/interop/vulkan/formats.hpp"
+#include "fft_host.hpp"
 #include "host.hpp"
 
 namespace gpu_tests
@@ -15,24 +16,10 @@ namespace gpu_tests
 	{
 		using namespace almond::math;
 		using namespace gpu;
-		using Clock = std::chrono::steady_clock;
-		auto micros(Clock::time_point start) -> double
-		{
-			return std::chrono::duration<double, std::micro>(Clock::now() - start).count();
-		}
-		void vk(VkResult r, std::source_location where = std::source_location::current())
-		{
-			require(r == VK_SUCCESS, "Vulkan " + std::to_string(r), where);
-		}
-		struct Cleanup
-		{
-			std::vector<std::function<void()>> jobs;
-			~Cleanup()
-			{
-				for (auto i = jobs.rbegin(); i != jobs.rend(); ++i)
-					(*i)();
-			}
-		};
+		using device::Cleanup;
+		using device::Clock;
+		using device::micros;
+		using device::vk;
 		VKAPI_ATTR VkBool32 VKAPI_CALL diagnostic(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
 		                                          VkDebugUtilsMessageTypeFlagsEXT,
 		                                          const VkDebugUtilsMessengerCallbackDataEXT* data, void* context)
@@ -44,37 +31,7 @@ namespace gpu_tests
 			return VK_FALSE;
 		}
 
-		struct Buffer
-		{
-			VkBuffer handle{};
-			VkDeviceMemory memory{};
-			std::byte* ptr{};
-			bool coherent{};
-			VkDescriptorBufferInfo info{};
-			VkDeviceSize total{};
-			void sync(VkDevice device, bool upload) const
-			{
-				if (coherent)
-					return;
-				// The entire dedicated allocation is mapped, including the last partial atom.
-				VkMappedMemoryRange r{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, memory, 0, VK_WHOLE_SIZE};
-				vk(upload ? vkFlushMappedMemoryRanges(device, 1, &r) : vkInvalidateMappedMemoryRanges(device, 1, &r));
-			}
-			void guards() const
-			{
-				auto intact = [](const std::byte* start, std::size_t n)
-				{
-					return std::ranges::all_of(std::span{start, n},
-					                           [](auto b)
-					                           {
-												   return b == std::byte{0xcd};
-											   });
-				};
-				require(intact(ptr, info.offset) &&
-				            intact(ptr + info.offset + info.range, total - info.offset - info.range),
-				        "storage guard changed");
-			}
-		};
+		using device::Buffer;
 
 		auto verify(const Pipeline& p, const Words& code, unsigned slot, std::size_t bytes) -> std::size_t
 		{
@@ -284,7 +241,8 @@ namespace gpu_tests
 			        "storage limit");
 			VkBufferCreateInfo bc{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
 			bc.size = result.total;
-			bc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+			bc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+			           VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 			bc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 			vk(vkCreateBuffer(device, &bc, nullptr, &result.handle));
 			scope.jobs.push_back(
@@ -294,6 +252,7 @@ namespace gpu_tests
 				});
 			VkMemoryRequirements req{};
 			vkGetBufferMemoryRequirements(device, result.handle, &req);
+			result.allocation = req.size;
 			unsigned index = 0;
 			for (; index < memory.memoryTypeCount; ++index)
 			{
@@ -327,7 +286,7 @@ namespace gpu_tests
 		}
 
 		auto execute(const Pipeline& p, std::span<const std::uint32_t> input, std::size_t output_words, unsigned count,
-		             Times& t, const Series* series = nullptr) -> Words
+		             Times& t, const Series* series = nullptr, bool xyz = false) -> Words
 		{
 			const auto passes = series ? series->passes : 1u;
 			const auto directions = passes > 1 ? 2u : 1u;
@@ -346,7 +305,7 @@ namespace gpu_tests
 			const auto setup = Clock::now();
 			Cleanup scope;
 			auto src = buffer(scope, input.size_bytes(), in_stride, 1);
-			auto dst = buffer(scope, series ? input.size_bytes() : output_words * 4, out_stride, 2);
+			auto dst = buffer(scope, xyz ? input.size_bytes() : output_words * 4, out_stride, 2);
 			VkDescriptorSetLayoutBinding bindings[2]{};
 			for (unsigned i = 0; i < 2; ++i)
 				bindings[i] = {p.binding + i, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
@@ -494,9 +453,10 @@ namespace gpu_tests
 				if (series)
 				{
 					series->pack(packed);
-					require(packed.size() == input.size(), "XYZ input size");
+					require(packed.size() == input.size(), "series input size");
 					input = packed;
-					std::memcpy(dst.ptr + dst.info.offset + output_words * 4, input.data() + output_words, 48);
+					if (xyz)
+						std::memcpy(dst.ptr + dst.info.offset + output_words * 4, input.data() + output_words, 48);
 				}
 				std::memcpy(src.ptr + src.info.offset, input.data(), input.size_bytes());
 				src.sync(device, true);
@@ -531,7 +491,7 @@ namespace gpu_tests
 				other.sync(device, false);
 				src.guards();
 				dst.guards();
-				if (series)
+				if (xyz)
 				{
 					for (auto* buf : {&src, &dst})
 						require(!std::memcmp(buf->ptr + buf->info.offset + output_words * 4,
@@ -553,6 +513,35 @@ namespace gpu_tests
 		state->init(uuid, validation, timestamps);
 	}
 	Host::~Host() = default;
+	auto Host::context() const -> device::Context
+	{
+		const auto& l = state->limits;
+		almond::math::gpu::fft::Limits caps{};
+		std::copy_n(l.maxComputeWorkGroupCount, 3, caps.groups.data());
+		caps.group_width = std::min(l.maxComputeWorkGroupSize[0], l.maxComputeWorkGroupInvocations);
+		caps.local_bytes = l.maxComputeSharedMemorySize;
+		caps.bindings = std::min(l.maxDescriptorSetStorageBuffers, l.maxPerStageDescriptorStorageBuffers);
+		caps.push_bytes = l.maxPushConstantsSize;
+		caps.range = l.maxStorageBufferRange;
+		caps.alignment = l.minStorageBufferOffsetAlignment;
+		VkPhysicalDeviceIDProperties identity{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+		VkPhysicalDeviceProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &identity};
+		vkGetPhysicalDeviceProperties2(state->physical, &props);
+		std::copy_n(identity.deviceUUID, 16, caps.device.data());
+		return {state->physical,
+		        state->device,
+		        state->queue,
+		        state->pool,
+		        state->queries,
+		        state->family,
+		        state->bits,
+		        l.timestampPeriod,
+		        caps,
+		        [this](Cleanup& scope, VkDeviceSize bytes, std::size_t stride, unsigned shift)
+		        {
+					return state->buffer(scope, bytes, stride, shift);
+				}};
+	}
 	auto Host::run(const Pipeline& p, std::span<const std::uint32_t> input, std::size_t n, unsigned count, Times* times)
 		-> Words
 	{
@@ -568,7 +557,15 @@ namespace gpu_tests
 		const auto words = 3ull * count;
 		Words storage(words + 12);
 		Times t;
-		state->execute(p, storage, words, count, t, &series);
+		state->execute(p, storage, words, count, t, &series, true);
+	}
+	void Host::repeat(const Pipeline& p, std::size_t input_words, std::size_t output_words, unsigned count,
+	                  const Series& series)
+	{
+		require(series.passes == 1 && series.samples && count && input_words && output_words, "invalid repeat extent");
+		Words storage(input_words);
+		Times t;
+		state->execute(p, storage, output_words, count, t, &series);
 	}
 	void Host::finish()
 	{

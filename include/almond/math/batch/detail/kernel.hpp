@@ -8,6 +8,7 @@
 
 #include "almond/math/core/coefficient_traits.hpp"
 #include "almond/math/core/numeric_error.hpp"
+#include "almond/math/storage/detail/memory_region.hpp"
 
 namespace almond::math::batch
 {
@@ -27,14 +28,7 @@ namespace almond::math::batch
 
 namespace almond::math::batch::detail
 {
-	struct MemoryRegion
-	{
-		std::uintptr_t address{};
-		std::size_t step{};
-		std::size_t bytes{};
-		std::size_t count{};
-		auto operator==(const MemoryRegion&) const noexcept -> bool = default;
-	};
+	using MemoryRegion = storage::detail::Region;
 
 	[[nodiscard]] auto overlaps(const MemoryRegion& lhs, const MemoryRegion& rhs) noexcept -> bool;
 

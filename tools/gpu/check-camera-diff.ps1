@@ -31,6 +31,22 @@ foreach ($kind in 'source','ir') {
         }
     }
 }
+$full=@('status','C','C','C','dC','dC','dC')+@('VJP')*9
+foreach ($kind in 'source','ir') {
+    $path="precise-column/$kind/camera_full.spv"
+    if (!$Programs[$path] -or $Programs[$path] -ne (Get-FileHash "$Package/$path").Hash) {throw "Artifact mismatch $path"}
+    foreach ($n in 0,1,22) {
+        $op=if ($n) {'dispatch'} else {'empty'}
+        if ("$op`t$path`t$n`t64" -cnotin $Lines) {throw "Missing $op $path $n"}
+        if (!$n -and "dispatch`t$path`t0`t64" -cin $Lines) {throw "Unexpected zero dispatch $path"}
+        for($i=0;$i -lt $n;$i++) {
+            for($j=0;$j -lt $full.Count;$j++) {
+                if ($i -ge 16 -and $j) {continue}
+                [void]$required.Add("$path/$n/$i/$($full[$j])/$j")
+            }
+        }
+    }
+}
 $records=$required.Count
 $maximum=0.0
 $worst=''

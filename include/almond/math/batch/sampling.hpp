@@ -6,18 +6,7 @@ namespace almond::math::batch
 {
 	namespace detail
 	{
-		template <typename T>
-		[[nodiscard]] auto address_region(StridedSpan<T> span) noexcept -> MemoryRegion
-		{
-			if (span.empty())
-			{
-				return {};
-			}
-			// The span factory checked these element positions. A single item never advances its stride.
-			// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-			return {reinterpret_cast<std::uintptr_t>(span.data()), span.size() == 1 ? 0 : span.stride() * sizeof(T),
-			        sizeof(T), span.size()};
-		}
+		using storage::detail::address_region;
 	} // namespace detail
 	using BatchResult = std::expected<void, BatchError>;
 	using SampleStatus = std::optional<NumericError>;
