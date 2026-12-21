@@ -40,6 +40,32 @@ namespace almond::math::geometry
 			return MeshView{positions, indices};
 		}
 
+		[[nodiscard]] constexpr auto vertex_count() const noexcept -> std::size_t
+		{
+			return positions_.size();
+		}
+		[[nodiscard]] constexpr auto position(std::size_t id) const noexcept
+			-> std::expected<Point<T, Frame>, ViewError>
+		{
+			if (id >= vertex_count())
+				return std::unexpected(ViewError::invalid_index);
+			return positions_.read(id);
+		}
+		[[nodiscard]] constexpr auto face_indices(std::size_t id) const noexcept
+			-> std::expected<std::array<std::size_t, 3>, ViewError>
+		{
+			if (id >= face_count())
+				return std::unexpected(ViewError::invalid_index);
+			std::array<std::size_t, 3> result{};
+			for (std::size_t i = 0; i < 3; ++i)
+			{
+				auto v = indices_[id * 3 + i];
+				if (!std::cmp_less(v, vertex_count()))
+					return std::unexpected(ViewError::invalid_index);
+				result[i] = static_cast<std::size_t>(v);
+			}
+			return result;
+		}
 		[[nodiscard]] constexpr auto face_count() const noexcept -> std::size_t
 		{
 			return indices_.size() / vertices_per_face;

@@ -15,7 +15,7 @@ workspace "almond-math"
         components = {
             "almond-math-core", "almond-math", "almond-math-ffi", "almond-math-batch", "almond-math-graph",
             "almond-math-gpu", "almond-math-spirv", "almond-math-vulkan",
-            "almond-math-spectral",
+            "almond-math-spectral", "almond-math-discrete",
         },
     }
 
@@ -91,6 +91,8 @@ local function cpu_headers()
         "include/almond/math/linalg/**/*.hpp", "include/almond/math/numeric/**/*.hpp",
         "include/almond/math/numbers.hpp", "include/almond/math/numbers/**/*.hpp",
         "include/almond/math/calculus.hpp", "include/almond/math/calculus/**/*.hpp",
+        "include/almond/math/coordinates/**/*.hpp", "include/almond/math/fields/**/*.hpp",
+        "include/almond/math/topology/**/*.hpp", "include/almond/math/discrete/**/*.hpp",
         "include/almond/math/spin/**/*.hpp", "include/almond/math/storage/**/*.hpp",
     }
 end
@@ -114,6 +116,16 @@ project "almond-math-graph"
     }
     files { "src/graph/*.cpp" }
     headers { "include/almond/math/graph.hpp", "include/almond/math/graph/**/*.hpp" }
+    publicincludedirs { "include" }
+
+project "almond-math-discrete"
+    targetsettings {
+        kind = "static",
+        public_deps = { "almond-math-core" },
+    }
+    files { "src/discrete/*.cpp" }
+    headers { "include/almond/math/topology/**/*.hpp", "include/almond/math/discrete/**/*.hpp",
+              "include/almond/math/linalg/sparse/**/*.hpp" }
     publicincludedirs { "include" }
 
 project "almond-math-batch"
@@ -203,6 +215,61 @@ project "almond-math-domain-tests"
     kind "test"
     files {
         "tests/foundations_layout.cpp",
+        "tests/surface_consumers.cpp",
+        "tests/stokes_solution.cpp",
+        "tests/rim_diagnostics.cpp",
+        "tests/metric_recovery.cpp",
+        "tests/shape_hinge.cpp",
+        "tests/shape_feedback.cpp",
+        "tests/frame_projection.cpp",
+        "tests/shape_optimizer.cpp",
+        "tests/shape_variation.cpp",
+        "tests/shape_pairs.cpp",
+        "tests/shape_inputs.cpp",
+        "tests/spin_conformal.cpp",
+        "tests/edge_projection.cpp",
+        "tests/edge_polynomials.cpp",
+        "tests/spin_examples.cpp",
+        "tests/spin_eigenfields.cpp",
+        "tests/dirac_blocks.cpp",
+        "tests/surface_spin.cpp",
+        "tests/surface_modes.cpp",
+        "tests/heat_distance.cpp",
+        "tests/surface_loads.cpp",
+        "tests/cage_deformation.cpp",
+        "tests/round_surface.cpp",
+        "tests/intrinsic_surfaces.cpp",
+        "tests/hodge_projection.cpp",
+        "tests/whitney_elements.cpp",
+        "tests/triangle_masses.cpp",
+        "tests/cochain_stokes.cpp",
+        "tests/implicit_solution.cpp",
+        "tests/sparse_systems.cpp",
+        "tests/sparse_storage.cpp",
+        "tests/chain_complexes.cpp",
+        "tests/surface_connectivity.cpp",
+        "tests/indexed_views.cpp",
+        "tests/cage_weights.cpp",
+        "tests/simplex_elements.cpp",
+        "tests/geometric_integrals.cpp",
+        "tests/ordered_derivatives.cpp",
+        "tests/surface_curvature.cpp",
+        "tests/transport_paths.cpp",
+        "tests/levi_civita.cpp",
+        "tests/dirac_symbols.cpp",
+        "tests/hodge_dirac.cpp",
+        "tests/moving_forms.cpp",
+        "tests/curvilinear.cpp",
+        "tests/volume_form.cpp",
+        "tests/chart_derivatives.cpp",
+        "tests/coordinate_frames.cpp",
+        "tests/geometric_fields.cpp",
+        "tests/chart_atlas.cpp",
+        "tests/coordinate_maps.cpp",
+        "tests/coordinate_axes.cpp",
+        "tests/index_symbols.cpp",
+        "tests/geometry_report.cpp",
+        "tests/surface_cases.cpp",
         "tests/algebra_layout.cpp",
         "tests/prepared_batch.cpp",
         "tests/skinning.cpp",
@@ -256,7 +323,7 @@ project "almond-math-domain-tests"
         "tests/domain_tests.cpp",
         "tests/gpu_layout.cpp",
     }
-    targetdeps { "almond-math-batch", "almond-math-gpu", "almond-math-graph" }
+    targetdeps { "almond-math-batch", "almond-math-gpu", "almond-math-graph", "almond-math-discrete" }
 
 -- tools/calculus/providers.ps1 exports these two immutable Git trees.
 local function ad_providers(source)
@@ -343,17 +410,21 @@ project "almond-math-google-benchmarks"
         "benchmarks/conformal_google.cpp",
         "benchmarks/projective_google.cpp",
         "benchmarks/projection_google.cpp",
+        "benchmarks/geometry_google.cpp",
+        "benchmarks/discrete_google.cpp",
+        "benchmarks/surface_spin_google.cpp",
         "benchmarks/numeric_google.cpp",
         "benchmarks/batch_google.cpp",
         "benchmarks/cpu_coverage_google.cpp",
     }
-    targetdeps { "almond-math-batch", "almond-math-graph" }
+    targetdeps { "almond-math-batch", "almond-math-graph", "almond-math-discrete" }
 
 project "almond-math-catch2-benchmarks"
     kind "benchmark"
     targetwhen { options = { benchmarks = true } }
     files { "benchmarks/core_catch2.cpp", "benchmarks/matrix_action.cpp", "benchmarks/algebra_catch2.cpp" }
-    targetdeps { "almond-math-core" }
+    files { "benchmarks/geometry_catch2.cpp" }
+    targetdeps { "almond-math-discrete" }
 
 project "almond-math-eigen"
     targetsettings {
@@ -369,9 +440,9 @@ project "almond-math-spectral"
         when = { options = { eigen = true } },
         public_deps = { "almond-math-core" },
     }
-    headers { "include/almond/math/interop/eigen_spectral.hpp" }
-    files { "src/interop/eigen_spectral.cpp" }
-    targetdeps { "almond-math-eigen" }
+    headers { "include/almond/math/interop/eigen_spectral.hpp", "include/almond/math/interop/eigen_sparse.hpp" }
+    files { "src/interop/eigen_spectral.cpp", "src/interop/eigen_sparse.cpp" }
+    targetdeps { "almond-math-eigen", "almond-math-discrete" }
 
 project "almond-math-eigen-tests"
     kind "test"
@@ -381,8 +452,9 @@ project "almond-math-eigen-tests"
         "tests/eigen_smoke.cpp",
         "tests/eigen_numerical.cpp",
         "tests/eigen_spectral.cpp",
+        "tests/eigen_sparse.cpp",
     }
-    targetdeps { "almond-math-eigen", "almond-math-spectral" }
+    targetdeps { "almond-math-eigen", "almond-math-spectral", "almond-math-discrete" }
 
 requirementsettings("host", "gtest/1.17.0", {
     when = { options = { tests = true } },

@@ -46,7 +46,7 @@ namespace almond::math::ga
 	template <typename Frame = void>
 	using Cga3 = OrderedCliffordSpace<Cga3Basis, Frame>;
 
-	template <detail::CliffordAlgebra Algebra, almond::math::detail::SupportedCoefficient T = float>
+	template <detail::CliffordAlgebra Algebra, detail::CliffordCoefficient T = float>
 	using DenseMV = Multivector<Algebra, T>;
 } // namespace almond::math::ga
 

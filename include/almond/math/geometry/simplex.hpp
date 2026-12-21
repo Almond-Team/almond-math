@@ -48,6 +48,30 @@ namespace almond::math::geometry
 				return std::unexpected(NumericError::out_of_range);
 			return Simplex{vertices, K, *frame, measure, tol};
 		}
+		using Differentials = std::array<linalg::Covector<VectorSpace<N, F>, T>, K + 1>;
+		/// Apply the existing QR to ambient unit displacements without translating the origin.
+		[[nodiscard]] auto differentials() const noexcept -> std::expected<Differentials, NumericError>
+		{
+			if (!frame_)
+				return std::unexpected(NumericError::degenerate);
+			Differentials gradients{};
+			for (std::size_t j = 0; j < N; ++j)
+			{
+				linalg::Vec<T, N, F> e;
+				e[j] = 1;
+				auto q = frame_->projector().evaluate(e);
+				if (!q)
+					return std::unexpected(q.error());
+				for (std::size_t i = 1; i <= K; ++i)
+				{
+					gradients[i][j] = q->coordinates[i - 1];
+					gradients[0][j] -= gradients[i][j];
+				}
+				if (!std::isfinite(gradients[0][j]))
+					return std::unexpected(NumericError::out_of_range);
+			}
+			return gradients;
+		}
 		[[nodiscard]] auto rank() const noexcept
 		{
 			return rank_;

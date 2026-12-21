@@ -29,7 +29,7 @@ namespace almond::math::ga::detail
 namespace almond::math::ga
 {
 	/// Owns the coefficients of the listed blades in increasing mask order. Unlisted blades read as zero.
-	template <detail::CliffordAlgebra Algebra, almond::math::detail::SupportedCoefficient T, std::size_t... Blades>
+	template <detail::CliffordAlgebra Algebra, detail::CliffordCoefficient T, std::size_t... Blades>
 	requires(detail::valid_support<Algebra>(std::array<std::size_t, sizeof...(Blades)>{Blades...}))
 	class SparseMV
 	{
@@ -163,8 +163,8 @@ namespace almond::math::ga::detail
 		return result;
 	}
 
-	template <Product Operation, CliffordAlgebra Algebra, almond::math::detail::SupportedCoefficient T,
-	          std::size_t... Left, std::size_t... Right>
+	template <Product Operation, CliffordAlgebra Algebra, CliffordCoefficient T, std::size_t... Left,
+	          std::size_t... Right>
 	[[nodiscard]] constexpr auto sparse_product(const SparseMV<Algebra, T, Left...>& lhs,
 	                                            const SparseMV<Algebra, T, Right...>& rhs) noexcept
 	{
@@ -173,8 +173,9 @@ namespace almond::math::ga::detail
 		typename ResultFor<Algebra, T, plan.support>::type result;
 		for (const auto& term : std::span{plan.terms}.first(plan.size))
 		{
-			result.coefficients().at(term.output) +=
-				static_cast<T>(term.weight) * (lhs.coefficients().at(term.left) * rhs.coefficients().at(term.right));
+			auto& out = result.coefficients().at(term.output);
+			const T product = lhs.coefficients().at(term.left) * rhs.coefficients().at(term.right);
+			out = out + (term.weight > 0 ? product : -product);
 		}
 		return result;
 	}
@@ -254,8 +255,7 @@ namespace almond::math::ga
 		return result;
 	}
 
-	template <detail::CliffordAlgebra Algebra, almond::math::detail::SupportedCoefficient T, std::size_t... Left,
-	          std::size_t... Right>
+	template <detail::CliffordAlgebra Algebra, detail::CliffordCoefficient T, std::size_t... Left, std::size_t... Right>
 	[[nodiscard]] constexpr auto geometric_product(const SparseMV<Algebra, T, Left...>& lhs,
 	                                               const SparseMV<Algebra, T, Right...>& rhs) noexcept
 	{

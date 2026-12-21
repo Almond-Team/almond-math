@@ -74,7 +74,7 @@ namespace almond::math::ga::detail
 		return {mask, weight};
 	}
 
-	template <Product Operation, CliffordAlgebra Algebra, almond::math::detail::SupportedCoefficient T>
+	template <Product Operation, CliffordAlgebra Algebra, CliffordCoefficient T>
 	[[nodiscard]] constexpr auto dense_product(const Multivector<Algebra, T>& lhs,
 	                                           const Multivector<Algebra, T>& rhs) noexcept -> Multivector<Algebra, T>
 	{
@@ -88,7 +88,8 @@ namespace almond::math::ga::detail
 				if (term.weight != 0)
 				{
 					// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
-					result[term.mask] += static_cast<T>(term.weight) * (lhs[first] * rhs[second]);
+					const auto term_value = lhs[first] * rhs[second];
+					result[term.mask] = result[term.mask] + (term.weight > 0 ? term_value : -term_value);
 				}
 			}
 		}
@@ -114,7 +115,7 @@ namespace almond::math::ga::detail
 
 namespace almond::math::ga
 {
-	template <detail::CliffordAlgebra Algebra, almond::math::detail::SupportedCoefficient T>
+	template <detail::CliffordAlgebra Algebra, detail::CliffordCoefficient T>
 	[[nodiscard]] constexpr auto geometric_product(const Multivector<Algebra, T>& lhs,
 	                                               const Multivector<Algebra, T>& rhs) noexcept
 		-> Multivector<Algebra, T>

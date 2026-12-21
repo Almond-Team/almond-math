@@ -11,6 +11,9 @@ namespace almond::math::ga
 {
 	namespace detail
 	{
+		template <typename T>
+		concept CliffordCoefficient = CommutativeCoefficient<T> && LinearCoefficient<T> && NegatableCoefficient<T>;
+
 		template <typename Algebra>
 		concept CliffordAlgebra = requires {
 			typename algebra_traits<Algebra>::base_space;
@@ -27,7 +30,7 @@ namespace almond::math::ga
 	} // namespace detail
 
 	/// An owning dense value indexed by basis blade masks.
-	template <detail::CliffordAlgebra Algebra, almond::math::detail::SupportedCoefficient T>
+	template <detail::CliffordAlgebra Algebra, detail::CliffordCoefficient T>
 	using Multivector = Element<Algebra, T>;
 
 	/// Copies a vector into the grade-one slots of the selected algebra.

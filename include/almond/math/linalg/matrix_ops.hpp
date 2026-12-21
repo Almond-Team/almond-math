@@ -85,7 +85,7 @@ namespace almond::math::linalg
 		}
 	}
 
-	template <typename From, typename To, detail::SupportedCoefficient T>
+	template <typename From, typename To, detail::ValueCoefficient T>
 	constexpr void set_column(LinearMap<From, To, T>& matrix, std::size_t index, const Element<To, T>& value) noexcept
 	{
 		for (std::size_t row = 0; row < space_traits<To>::dimension; ++row)
