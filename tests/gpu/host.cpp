@@ -410,7 +410,10 @@ namespace gpu_tests
 				vkCmdResetQueryPool(cmd, queries, 0, 2);
 				vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, 0);
 			}
-			for (unsigned pass = 0; pass < passes; ++pass)
+			const bool resident = !p.resident.empty();
+			require(!resident || passes == 1, "resident dispatches require fixed buffers");
+			const auto dispatches = resident ? p.resident.size() : passes;
+			for (std::size_t pass = 0; pass < dispatches; ++pass)
 			{
 				if (pass)
 				{
@@ -420,8 +423,13 @@ namespace gpu_tests
 					                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &dependency, 0, nullptr, 0,
 					                     nullptr);
 				}
-				vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &sets[pass % 2], 0, nullptr);
-				vkCmdDispatch(cmd, groups, 1, 1);
+				const auto dispatch = resident ? p.resident[pass] : Dispatch{count, groups};
+				require(dispatch.groups && dispatch.groups <= limits.maxComputeWorkGroupCount[0], "dispatch width");
+				if (resident)
+					vkCmdPushConstants(cmd, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, 4, &dispatch.parameter);
+				vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &sets[resident ? 0 : pass % 2],
+				                        0, nullptr);
+				vkCmdDispatch(cmd, dispatch.groups, 1, 1);
 			}
 			if (queries)
 				vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries, 1);

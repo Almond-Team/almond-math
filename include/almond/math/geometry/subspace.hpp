@@ -45,6 +45,32 @@ namespace almond::math::geometry
 			}
 			return Subspace{columns, K};
 		}
+		/// Preserve the supplied coordinates when the number of columns is known only at runtime.
+		[[nodiscard]] static auto from_columns(std::span<const Vector> columns,
+		                                       linalg::RankTolerance<T> tolerance = {}) noexcept
+			-> std::expected<Subspace, NumericError>
+		requires(K == std::dynamic_extent)
+		{
+			if (columns.size() > n)
+				return std::unexpected(NumericError::invalid_argument);
+			linalg::LinearMap<V, V, T> matrix{};
+			Basis original{};
+			for (std::size_t j = 0; j < columns.size(); ++j)
+			{
+				linalg::set_column(matrix, j, columns[j]);
+				original[j] = columns[j];
+			}
+			const auto f = linalg::qr(matrix);
+			if (!f)
+				return std::unexpected(f.error());
+			const auto rank = linalg::numerical_rank(*f, tolerance);
+			if (!rank)
+				return std::unexpected(rank.error());
+			if (rank->count != columns.size())
+				return std::unexpected(NumericError::degenerate);
+			return Subspace{original, columns.size()};
+		}
+
 		template <std::size_t R>
 		requires(R <= n)
 		[[nodiscard]] auto fixed() const noexcept -> std::expected<Subspace<V, T, R>, NumericError>

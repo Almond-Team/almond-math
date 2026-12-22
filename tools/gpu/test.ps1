@@ -134,6 +134,17 @@ if ($status -eq 'hardware') {
 $algebra=$null
 $algebraError=$null
 $manifestHash=(Get-FileHash "$Package/manifest.json").Hash
+$fractals=$null
+$fractalError=$null
+if ($status -eq 'hardware') {
+    try {
+        $fractals=& "$PSScriptRoot/check-fractals.ps1" -Lines $lines -Programs $shaders -Package $Package -ManifestHash $manifestHash
+    } catch {
+        $fractalError=$_.Exception.Message
+        $status='incomplete'
+    }
+}
+$coverage.fractals=@{complete=($null -ne $fractals)}
 if ($status -eq 'hardware') {
     try {
         $algebra=& "$PSScriptRoot/check-algebra.ps1" -Lines $lines -Programs $shaders -Package $Package -ManifestHash $manifestHash -Device $device
@@ -174,6 +185,7 @@ if ($MeasureXYZ -and !$rc -and $offlinePassed) {
     }
 }
 $report=[ordered]@{
+    fractals=$fractals; fractalError=$fractalError
     foundations=$foundations; foundationError=$foundationError
     algebra=$algebra; algebraError=$algebraError
     cameraDifferentiation=$diff; cameraDifferentiationError=$diffError
@@ -195,4 +207,4 @@ $report=[ordered]@{
 }
 $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$base.json"
 Write-Host "$status $($report.cases) cases $base.json"
-if ($rc -or $status -eq 'incomplete') { throw "$status $foundationError $algebraError $diffError $xyzError $errors $($report.failures)" }
+if ($rc -or $status -eq 'incomplete') { throw "$status $foundationError $algebraError $diffError $xyzError $fractalError $errors $($report.failures)" }

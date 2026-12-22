@@ -4,7 +4,7 @@ workspace "almond-math"
     cppstd(23)
     defaultprofile "debug"
     options {
-        ffi = false, tests = false, benchmarks = false, eigen = false,
+        ffi = false, tests = false, benchmarks = false, eigen = false, fractal_consumers = false, fractal_examples = false,
         spirv = false, vulkan = false, gpu_tests = false, spectral_compare = false, vkfft_compare = false,
         batch_lab = false, batch_highway = false, batch_xsimd = false, ad_compare = false,
         multiprecision = false, exact = false, mpfr = false, numerical_compare = false,
@@ -27,6 +27,14 @@ workspace "almond-math"
 profile "debug"
 profile "release"
 profile "release-debug-info"
+
+profile "release-fractals"
+    mode "release"
+    profilesettings { options = { fractal_consumers = true } }
+
+profile "release-fractal-examples"
+    mode "release"
+    profilesettings { options = { fractal_examples = true, vulkan = true, multiprecision = true } }
 
 profile "debug-gpu"
     mode "debug"
@@ -124,6 +132,8 @@ local function cpu_headers()
         "include/almond/math/graphics/**/*.hpp", "include/almond/math/interop/coefficients.hpp",
         "include/almond/math/linalg/**/*.hpp", "include/almond/math/numeric/**/*.hpp",
         "include/almond/math/numbers.hpp", "include/almond/math/numbers/**/*.hpp",
+        "include/almond/math/dynamics.hpp", "include/almond/math/dynamics/**/*.hpp",
+        "include/almond/math/fractals.hpp", "include/almond/math/fractals/**/*.hpp",
         "include/almond/math/calculus.hpp", "include/almond/math/calculus/**/*.hpp",
         "include/almond/math/polynomial.hpp", "include/almond/math/polynomial/**/*.hpp",
         "include/almond/math/roots.hpp", "include/almond/math/roots/**/*.hpp",
@@ -144,7 +154,7 @@ project "almond-math-multiprecision"
         kind = "header-only", when = { options = { multiprecision = true } },
         public_deps = { "almond-math-core" },
     }
-    headers { "include/almond/math/interop/multiprecision.hpp" }
+    headers { "include/almond/math/interop/multiprecision.hpp", "include/almond/math/interop/zoom*.hpp" }
 
 project "almond-math-exact"
     targetsettings {
@@ -352,10 +362,50 @@ project "almond-math-gpu-tests"
         }
     end
 
+local function fractal_example(name)
+    project(name)
+    kind "executable"
+    targetwhen { options = { fractal_examples = true } }
+    files { "examples/fractals/window.cpp", "examples/fractals/" .. name .. ".cpp" }
+    targetdeps { "almond-math-vulkan", "almond-math-graph", "almond-math-batch" }
+    if name == "explorer" then targetdeps { "almond-math-multiprecision" } end
+    if name == "flame_studio" or name == "formula_playground" then targetdeps { "almond-math-stochastic" } end
+    sdk_paths(true)
+    syslinks { "vulkan-1", "user32", "gdi32" }
+end
+fractal_example("explorer")
+fractal_example("formula_playground")
+fractal_example("flame_studio")
+fractal_example("multidimensional")
+
 project "almond-math-graphics-example"
     kind "test"
     files { "examples/graphics_pipeline.cpp" }
     targetdeps { "almond-math-core" }
+
+project "almond-math-fractal-zoom"
+    kind "test"
+    targetwhen { options = { multiprecision = true } }
+    files { "tests/fractals/zoom.cpp" }
+    targetdeps { "almond-math-graph", "almond-math-multiprecision" }
+
+project "almond-math-fractal-headers"
+    kind "test"
+    targetwhen { options = { fractal_consumers = true } }
+    files { "tests/fractals/headers.cpp" }
+    targetdeps { "almond-math-core" }
+
+project "almond-math-fractal-frames"
+    kind "test"
+    targetwhen { options = { fractal_consumers = true } }
+    files { "examples/fractals/frames.cpp" }
+    targetdeps { "almond-math-graph" }
+
+project "almond-math-fractal-linked"
+    kind "test"
+    targetwhen { options = { fractal_consumers = true } }
+    files { "tests/fractals/linked.cpp" }
+    targetdeps { "almond-math-graph", "almond-math-batch" }
 
 project "almond-math-ga-consumers"
     kind "test"
@@ -536,6 +586,58 @@ project "almond-math-domain-tests"
         "tests/graph_contracts.cpp",
         "tests/graph_lifetime.cpp",
         "tests/graph_scene.cpp",
+        "tests/fractals/counters.cpp",
+        "tests/fractals/expression.cpp",
+        "tests/fractals/composition.cpp",
+        "tests/fractals/parameters.cpp",
+        "tests/fractals/dimension.cpp",
+        "tests/fractals/tangent.cpp",
+        "tests/fractals/returns.cpp",
+        "tests/fractals/flows.cpp",
+        "tests/fractals/maps.cpp",
+        "tests/fractals/sections.cpp",
+        "tests/fractals/instances.cpp",
+        "tests/fractals/lsystem.cpp",
+        "tests/fractals/cells.cpp",
+        "tests/fractals/curves.cpp",
+        "tests/fractals/traversal.cpp",
+        "tests/fractals/accumulate.cpp",
+        "tests/fractals/streams.cpp",
+        "tests/fractals/catalogue.cpp",
+        "tests/fractals/flame.cpp",
+        "tests/fractals/choices.cpp",
+        "tests/fractals/branch.cpp",
+        "tests/fractals/grid.cpp",
+        "tests/fractals/isosurface.cpp",
+        "tests/fractals/march.cpp",
+        "tests/fractals/distance.cpp",
+        "tests/fractals/spatial.cpp",
+        "tests/fractals/fold.cpp",
+        "tests/fractals/extensions.cpp",
+        "tests/fractals/algebraic.cpp",
+        "tests/fractals/sage.cpp",
+        "tests/fractals/octonion.cpp",
+        "tests/fractals/julibrot.cpp",
+        "tests/fractals/slice.cpp",
+        "tests/fractals/rotation.cpp",
+        "tests/fractals/projection.cpp",
+        "tests/fractals/rectangular.cpp",
+        "tests/fractals/frame.cpp",
+        "tests/fractals/schedule.cpp",
+        "tests/fractals/density.cpp",
+        "tests/fractals/variation.cpp",
+        "tests/fractals/basins.cpp",
+        "tests/fractals/critical.cpp",
+        "tests/fractals/complex.cpp",
+        "tests/fractals/powers.cpp",
+        "tests/fractals/publication.cpp",
+        "tests/fractals/versions.cpp",
+        "tests/fractals/selection.cpp",
+        "tests/fractals/graph.cpp",
+        "tests/fractals/batch.cpp",
+        "tests/fractals/checkpoint.cpp",
+        "tests/fractals/observations.cpp",
+        "tests/fractals/stopping.cpp",
         "tests/differences.cpp",
         "tests/forward_ad.cpp",
         "tests/reverse_ad.cpp",
@@ -660,6 +762,15 @@ project "almond-math-google-benchmarks"
     files {
         "benchmarks/google_main.cpp",
         "benchmarks/graph_scene.cpp",
+        "benchmarks/fractals/orbit_google.cpp",
+        "benchmarks/fractals/graph.cpp",
+        "benchmarks/fractals/batch.cpp",
+        "benchmarks/fractals/algebra.cpp",
+        "benchmarks/fractals/formula.cpp",
+        "benchmarks/fractals/paired.cpp",
+        "benchmarks/fractals/flow.cpp",
+        "benchmarks/fractals/recursive.cpp",
+        "benchmarks/fractals/flame.cpp",
         "benchmarks/graph_operations.cpp",
         "benchmarks/graph_lifecycle.cpp",
         "benchmarks/graph_reference.cpp",
@@ -711,11 +822,12 @@ project "almond-math-catch2-benchmarks"
     kind "benchmark"
     targetwhen { options = { benchmarks = true } }
     files { "benchmarks/core_catch2.cpp", "benchmarks/matrix_action.cpp", "benchmarks/algebra_catch2.cpp" }
+    files { "benchmarks/fractals/orbit_catch2.cpp" }
     files { "benchmarks/geometry_catch2.cpp" }
     files { "benchmarks/numerical_cost_catch2.cpp" }
     files { "benchmarks/spectral/fourier_catch2.cpp", "benchmarks/spectral/sampling_catch2.cpp" }
     files { "benchmarks/spectral/fft_catch2.cpp" }
-    targetdeps { "almond-math-discrete", "almond-math-stochastic", "almond-math-transforms" }
+    targetdeps { "almond-math-graph", "almond-math-discrete", "almond-math-stochastic", "almond-math-transforms" }
 
 project "almond-math-eigen"
     targetsettings {

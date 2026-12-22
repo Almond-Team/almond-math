@@ -11,5 +11,6 @@
 #include "almond/math/numbers/interval_arithmetic.hpp"
 #include "almond/math/numbers/multicomplex.hpp"
 #include "almond/math/numbers/multicomplex_functions.hpp"
+#include "almond/math/numbers/octonion.hpp"
 #include "almond/math/numbers/quaternion_extensions.hpp"
 #include "almond/math/numbers/split_quaternion.hpp"

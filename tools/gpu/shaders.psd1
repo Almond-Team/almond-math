@@ -1,8 +1,17 @@
 @{
     Api = '1.1'
-    Modules = @('types','numeric','differentiation','coefficients','polynomial','interpolation','quadrature','linalg','transforms','camera','color','packing','geometry','sampling','probability','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning','philox','sobol','categorical','distributions','statistics','geometric_sampling','mis','harmonics','harmonic_rotation','harmonic_filter','polarization','psh','fft_local','fft_dispatch','markov','fields')
+    Modules = @('types','numeric','differentiation','coefficients','polynomial','interpolation','quadrature','linalg','transforms','camera','color','packing','geometry','sampling','probability','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning','philox','sobol','categorical','distributions','statistics','geometric_sampling','mis','harmonics','harmonic_rotation','harmonic_filter','polarization','psh','fft_local','fft_dispatch','markov','fields','fractal_complex','fractal_orbits','fractal_projection','fractal_algebra','fractal_spatial','fractal_flame','fractal_zoom','fractal_sparse')
     Variants = @('precise-column','precise-row','fast-column')
     Programs = @(
+        @{ Name='fractal_sparse'; File='shaders/slang/fractals/sparse.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fractal_zoom'; File='shaders/slang/fractals/zoom.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fractal_flame32'; File='shaders/slang/fractals/flame.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('BLOCK_SIZE=32') }
+        @{ Name='fractal_flame'; File='shaders/slang/fractals/flame.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fractal_spatial'; File='shaders/slang/fractals/spatial.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fractal_algebra'; File='shaders/slang/fractals/algebra.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fractal_projection'; File='shaders/slang/fractals/projection.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column','precise-row') }
+        @{ Name='fractal_orbit'; File='shaders/slang/fractals/orbit.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fractal_local'; File='tests/gpu/shaders/fractal_local.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='fft_short'; File='shaders/slang/fft/fft_short.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='fft_transfer'; File='shaders/slang/fft/fft_transfer.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='fft_wide'; File='shaders/slang/fft/fft_blocks.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('FFT_WIDE=1') }

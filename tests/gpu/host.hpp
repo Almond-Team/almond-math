@@ -14,6 +14,10 @@ namespace gpu_tests
 	{
 		struct Context;
 	}
+	struct Dispatch
+	{
+		unsigned parameter, groups;
+	};
 	struct Pipeline
 	{
 		Path shader;
@@ -21,6 +25,7 @@ namespace gpu_tests
 		almond::math::gpu::Field input = almond::math::gpu::Format{}.field(almond::math::gpu::Scalar::uint);
 		almond::math::gpu::Field output = input;
 		unsigned binding = 0;
+		std::span<const Dispatch> resident{};
 	};
 	struct Times
 	{
