@@ -37,15 +37,18 @@ function Read-GraphSeries([string]$Series, [string]$Pattern) {
     $builds = if ($paired) { 'previous','current' } else { 'current' }
     foreach ($build in $builds) {
         $hash = @($run.builds | Where-Object build -eq $build).sha256
-        if (!$hash -or ($hashes.ContainsKey($build) -and $hashes[$build] -ne $hash)) {
+        # A regression check may pair the same current executable with the pre-typing baseline.
+        $identity = if ($Series -eq 'original' -and $build -eq 'previous') { 'original' } else { $build }
+        if (!$hash -or ($hashes.ContainsKey($identity) -and $hashes[$identity] -ne $hash)) {
             throw "Inconsistent benchmark identity for $build in $directory"
         }
-        $hashes[$build] = $hash
+        $hashes[$identity] = $hash
     }
     $names = @(Get-Content -LiteralPath "$directory/cases.txt")
     if ($rounds -lt 1 -or !$names.Count -or ($names -cnotmatch $Pattern) -or
         ($Series -eq 'paired' -and $names.Count -ne 73) -or ($Series -eq 'read' -and $names.Count -ne 2) -or
-        ($Series -eq 'ad' -and $names.Count -ne 5) -or ($Series -eq 'control' -and $names.Count -ne 19)) {
+        ($Series -in 'ad','stability' -and $names.Count -ne 5) -or
+        ($Series -in 'control','original' -and $names.Count -ne 19)) {
         throw "Unexpected cases or rounds in $directory"
     }
     $samples = [hashtable]::new([StringComparer]::Ordinal)
@@ -106,6 +109,10 @@ $timings = @(
     Read-GraphSeries 'read' '^graph_read/(ref|copy)/'
     Read-GraphSeries 'ad' '^ad/reverse/'
     if (Test-Path -LiteralPath "$Root/control/run.json") { Read-GraphSeries 'control' '^(graph|scene)/' }
+    if (Test-Path -LiteralPath "$Root/original/run.json") { Read-GraphSeries 'original' '^(graph|scene)/' }
+    if (Test-Path -LiteralPath "$Root/stability/run.json") {
+        Read-GraphSeries 'stability' '^graph/(lifecycle/(context|first|warm|update)/|chain/plan/256/)'
+    }
 )
 $memoryKeys = @{}
 $memory = foreach ($build in 'previous','current') {
@@ -121,7 +128,7 @@ $memory = foreach ($build in 'previous','current') {
     $memoryKeys[$build] = $keys
     $rows | Select-Object @{Name='build';Expression={$build}},*
 }
-# Only the new executor supports reading by reference.
+# A pre-typing baseline may lack the read_ref measurements.
 foreach ($key in $memoryKeys.current) {
     if (!$memoryKeys.previous.Remove($key) -and $key -notlike 'array/*/read_ref') {
         throw "Missing previous memory measurement $key"

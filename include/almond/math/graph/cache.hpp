@@ -59,9 +59,12 @@ namespace almond::math::graph
 		inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
 		struct Entry
 		{
-			std::size_t bytes{}, evaluations{}, uses{}, pins{};
-			std::size_t older = none, newer = none;
-			bool published{}, invalidated{};
+			// Execution value-initializes the whole array. Keep this record trivial.
+			std::size_t bytes, evaluations, uses, pins;
+			// Links are valid only while bytes is nonzero. touch initializes both on insertion.
+			std::size_t older, newer;
+			bool published, invalidated;
 		};
+		static_assert(std::is_trivially_default_constructible_v<Entry>);
 	} // namespace internal
 } // namespace almond::math::graph

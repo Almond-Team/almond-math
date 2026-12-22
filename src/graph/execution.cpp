@@ -7,11 +7,17 @@ namespace almond::math::graph
 {
 	Execution::Execution(Plan plan)
 		: plan_{std::move(plan)}, bindings_(plan_.data_->inputs.size()), cache_(plan_.steps().size()),
-		  pools_(std::make_unique<internal::Pool[]>(plan_.data_->types.size())),
-		  values_(std::make_unique<internal::Slot[]>(cache_.size()))
+		  pools_(std::make_unique<internal::Pool[]>(plan_.data_->types.size())), values_(cache_.size())
 	{
 		for (std::size_t i = 0; i < plan_.data_->types.size(); ++i)
 			pools_[i].configure(*plan_.data_->types[i]);
+		if (plan_.data_->uniform_pool)
+		{
+			// Homogeneous plans need no per-step metadata during context creation.
+			for (auto& slot : values_)
+				slot.bind(pools_[0]);
+			return;
+		}
 		for (std::size_t i = 0; i < cache_.size(); ++i)
 		{
 			const auto& step = plan_.steps()[i];
@@ -24,7 +30,7 @@ namespace almond::math::graph
 
 	Execution::~Execution()
 	{
-		if (values_)
+		if (!values_.empty())
 			release();
 	}
 
@@ -91,6 +97,16 @@ namespace almond::math::graph
 	{
 		auto steps = plan_.steps();
 		retained_.reserve(outputs.size());
+		// run has already validated this request. A cached sole result needs no ancestor pass.
+		if (outputs.size() == 1 && cache_[outputs.front().index].bytes)
+		{
+			const auto i = outputs.front().index;
+			++stats_.hits;
+			touch(i);
+			cache_[i].published = true;
+			retained_.push_back(i);
+			return {};
+		}
 		for (auto output : outputs)
 			++cache_[output.index].uses;
 		// Pin every required cache hit until its last consumer, even across eviction.
@@ -122,7 +138,7 @@ namespace almond::math::graph
 			{
 				++stats_.evaluations;
 				++slot.evaluations;
-				auto result = node.invoke(node.payload.get(), values_.get(), step.operands.data(), values_[i]);
+				auto result = node.invoke(node.payload.get(), values_.data(), step.operands.data(), values_[i]);
 				if (!result)
 					return std::unexpected(Failure{result.error(), id});
 			}

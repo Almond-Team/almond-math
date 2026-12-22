@@ -34,7 +34,6 @@ namespace almond::math::graph
 			newest_ = slot.older;
 		else
 			cache_[slot.newer].older = slot.older;
-		slot.older = slot.newer = internal::none;
 	}
 	void Execution::touch(std::size_t i)
 	{
@@ -44,6 +43,7 @@ namespace almond::math::graph
 		if (slot.bytes)
 			unlink(i);
 		slot.older = newest_;
+		slot.newer = internal::none;
 		if (newest_ != internal::none)
 			cache_[newest_].newer = i;
 		else
@@ -57,13 +57,25 @@ namespace almond::math::graph
 			return;
 		unlink(i);
 		stats_.bytes -= slot.bytes;
+		release_cached(i);
+	}
+	void Execution::release_cached(std::size_t i)
+	{
+		auto& slot = cache_[i];
 		slot.bytes = 0;
-		discard(i);
+		// Only owning operations enter the LRU, so there is no owner chain to unpin.
+		if (!slot.uses && !slot.published && !slot.pins)
+			values_[i].reset();
 	}
 	void Execution::invalidate(std::size_t root)
 	{
 		if (!stats_.bytes || cache_[root].invalidated)
 			return;
+		if (plan_.data_->single_input_root)
+		{
+			clear_cache();
+			return;
+		}
 		// Keep marks until the next run. Several changed inputs can share descendants.
 		auto start = invalidated_.size();
 		invalidated_.push_back(root);
@@ -72,6 +84,8 @@ namespace almond::math::graph
 		{
 			auto i = invalidated_[k];
 			drop(i);
+			if (!stats_.bytes)
+				break;
 			for (auto child : plan_.steps()[i].consumers)
 			{
 				if (cache_[child].invalidated)
@@ -83,8 +97,11 @@ namespace almond::math::graph
 	}
 	void Execution::clear_cache()
 	{
-		while (oldest_ != internal::none)
-			drop(oldest_);
+		// Release in reverse order so a repeated traversal reuses cells in allocation order.
+		for (auto i = newest_; i != internal::none; i = cache_[i].older)
+			release_cached(i);
+		oldest_ = newest_ = internal::none;
+		stats_.bytes = 0;
 	}
 	void Execution::trim(std::size_t bytes)
 	{
@@ -96,7 +113,7 @@ namespace almond::math::graph
 	}
 	void Execution::set_budget(std::size_t bytes)
 	{
-		if (bytes)
+		if (bytes && !plan_.data_->single_input_root)
 			invalidated_.reserve(cache_.size());
 		budget_ = bytes;
 		trim(bytes);

@@ -109,6 +109,7 @@ namespace almond::math::graph
 		void unlink(std::size_t index);
 		void touch(std::size_t index);
 		void drop(std::size_t index);
+		void release_cached(std::size_t index);
 		void discard(std::size_t index);
 		auto execute(std::span<const NodeId> outputs) -> std::expected<void, Failure>;
 		void trim(std::size_t bytes);
@@ -121,7 +122,7 @@ namespace almond::math::graph
 		std::vector<internal::Entry> cache_;
 		// Slots must destroy their objects before the pools release their pages.
 		std::unique_ptr<internal::Pool[]> pools_;
-		std::unique_ptr<internal::Slot[]> values_;
+		std::vector<internal::Slot> values_;
 		std::vector<std::size_t> retained_, invalidated_, selected_;
 		std::vector<NodeId> request_;
 	};

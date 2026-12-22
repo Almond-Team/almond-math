@@ -1,6 +1,7 @@
 #include <array>
 #include <concepts>
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <span>
 #include <stdexcept>
@@ -352,6 +353,86 @@ namespace almond::math::tests
 			return true;
 		}
 
+		constexpr std::size_t depth = 257;
+		auto chain(Recorder& g, Port<double> x) -> Port<double>
+		{
+			for (std::size_t i = 0; i < depth; ++i)
+				x = g.apply<double>("negate", std::negate<>{}, x);
+			return x;
+		}
+
+		auto full_invalidation() -> bool
+		{
+			Recorder g;
+			auto x = g.input<double>("x");
+			auto out = chain(g, x);
+			Execution run{g.finish().value()};
+			run.set_budget(depth * sizeof(double));
+			for (int i = 1; i <= 3; ++i)
+			{
+				const auto pass = static_cast<std::size_t>(i);
+				if (!run.set(x, i) || run.statistics().bytes || run.evaluate(out) != -i ||
+				    run.statistics().bytes != depth * sizeof(double) || run.evaluate(out) != -i ||
+				    run.statistics().evaluations != depth * pass || run.statistics().hits != pass ||
+				    run.statistics().evictions)
+					return false;
+			}
+			// A direct hit must publish the slot just like a fresh evaluation.
+			const auto* published = &run.read_ref(out).value().get();
+			run.clear_cache();
+			return !run.statistics().bytes && &run.read_ref(out).value().get() == published && run.read(out) == -3.;
+		}
+
+		auto cached_output_order() -> bool
+		{
+			Recorder g;
+			auto x = g.input<double>("x");
+			auto a = g.apply<double>("negate", std::negate<>{}, x);
+			auto b = g.apply<double>("square", std::multiplies<>{}, x, x);
+			auto c = g.apply<double>("double", std::plus<>{}, x, x);
+			Execution run{g.finish().value()};
+			run.set_budget(2 * sizeof(double));
+			// A direct hit makes a newer than b. Inserting c must evict b.
+			if (!run.set(x, 3.) || run.evaluate(a) != -3. || run.evaluate(b) != 9. || run.evaluate(a) != -3. ||
+			    run.evaluate(c) != 6. || run.evaluate(a) != -3. || run.statistics().evictions != 1 ||
+			    run.statistics().hits != 2 || run.evaluations(a.node) != 1)
+				return false;
+			return run.evaluate(b) == 9. && run.evaluations(b.node) == 2 && run.statistics().evictions == 2 &&
+			       run.set(x, 4.) && !run.statistics().bytes && run.evaluate(c) == 8.;
+		}
+
+		auto overlapping_inputs(bool fixed) -> bool
+		{
+			Recorder g;
+			auto x = g.input<double>("x");
+			auto left = chain(g, x);
+			auto y = fixed ? g.constant("constant", 4.) : g.input<double>("y");
+			auto right = chain(g, y);
+			auto sum = g.apply<double>("sum", std::plus<>{}, left, right);
+			auto joined = chain(g, sum);
+			Execution run{g.finish().value()};
+			run.set_budget((3 * depth + 1) * sizeof(double));
+			if (!run.set(x, 1.) || (!fixed && !run.set(y, 4.)) || run.evaluate(joined) != 5. ||
+			    run.statistics().evaluations != 3 * depth + 1)
+				return false;
+
+			// A request for the clean branch must not evaluate either dirty branch.
+			if (!run.set(x, 2.) || run.statistics().bytes != depth * sizeof(double) || run.evaluate(right) != -4. ||
+			    run.statistics().evaluations != 3 * depth + 1 || run.evaluate(joined) != 6. ||
+			    run.statistics().evaluations != 5 * depth + 2 || run.evaluations(right.node) != 1)
+				return false;
+			if (fixed)
+				return true;
+
+			// Change both sources before the next request. The shared suffix runs once.
+			if (run.evaluate(left) != -2. || !run.set(y, 8.) || run.statistics().bytes != depth * sizeof(double) ||
+			    !run.set(x, 3.) || run.statistics().bytes || run.evaluate(joined) != 11.)
+				return false;
+			return run.statistics().evaluations == 8 * depth + 3 && run.evaluations(left.node) == 3 &&
+			       run.evaluations(right.node) == 2 && run.evaluations(sum.node) == 3 &&
+			       run.evaluations(joined.node) == 3;
+		}
+
 		auto snapshots() -> bool
 		{
 			using Values = std::vector<int>;
@@ -397,6 +478,7 @@ namespace almond::math::tests
 		Counts c;
 		return reverse_order(c) && rollback(c) && !c.live && growth(c) && !c.live && aliases(c, 0) && !c.live &&
 		       aliases(c, sizeof(Sample)) && !c.live && slices(c, 0) && !c.live && slices(c, 64) && !c.live &&
-		       external_views() && invalid_views() && snapshots();
+		       external_views() && invalid_views() && full_invalidation() && cached_output_order() &&
+		       overlapping_inputs(true) && overlapping_inputs(false) && snapshots();
 	}
 } // namespace almond::math::tests

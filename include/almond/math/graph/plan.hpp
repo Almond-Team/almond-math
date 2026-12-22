@@ -43,6 +43,8 @@ namespace almond::math::graph
 			std::vector<const internal::TypeOps*> types;
 			std::vector<std::size_t> inputs;
 			std::vector<std::size_t> order;
+			bool single_input_root{};
+			bool uniform_pool = true;
 		};
 		explicit Plan(std::shared_ptr<const Data> data) : data_{std::move(data)} {}
 		std::shared_ptr<const Data> data_;

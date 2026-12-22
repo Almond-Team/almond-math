@@ -55,6 +55,9 @@ namespace almond::math::graph
 				if (it == types.end())
 					types.push_back(node.type);
 			}
+			// Constants, output aliases and guards have no pool and require individual setup.
+			if (step.pool != 0)
+				data->uniform_pool = false;
 			if (node.borrowed && node.owner_slot == internal::none)
 				return std::unexpected(Failure{Error::missing, id.id(index)});
 			if (node.owner_slot != internal::none)
@@ -81,6 +84,9 @@ namespace almond::math::graph
 			if (!incoming[index])
 				order.push_back(index);
 		}
+		// At this point order contains exactly the vertices with no predecessors.
+		// A single input among several roots would leave independent cached branches.
+		data->single_input_root = order.size() == 1 && steps[order.front()].node.kind == Kind::input;
 		// Recorders emit producers before consumers. Keep independent branches contiguous.
 		if (ordered)
 		{
