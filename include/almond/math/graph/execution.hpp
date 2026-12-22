@@ -10,6 +10,9 @@ namespace almond::math::graph
 	{
 	public:
 		explicit Execution(Plan plan);
+		Execution(Execution&&) noexcept = default;
+		~Execution();
+		auto operator=(Execution&& other) noexcept -> Execution&;
 		[[nodiscard]] auto plan() const noexcept -> const Plan&
 		{
 			return plan_;
@@ -17,15 +20,13 @@ namespace almond::math::graph
 		template <typename T>
 		[[nodiscard]] auto set(Port<T> port, std::type_identity_t<T> value) -> std::expected<void, Failure>
 		{
-			constexpr bool borrowed = std::is_pointer_v<T> || requires { typename T::element_type; } ||
-			                          requires(const T& t) { t.strides(); } || requires(const T& t) { t.soa(); };
-			return bind(port.node, std::any{std::move(value)}, {{}, borrowed});
+			return bind(port, std::move(value), {{}, borrowed_value<T>});
 		}
 		template <typename T>
 		[[nodiscard]] auto set_borrowed(Port<T> port, std::type_identity_t<T> view, std::optional<Version> version = {})
 			-> std::expected<void, Failure>
 		{
-			return bind(port.node, std::any{std::move(view)}, {version, true});
+			return bind(port, std::move(view), {version, true});
 		}
 		void set_budget(std::size_t bytes);
 		void clear_cache();
@@ -39,28 +40,70 @@ namespace almond::math::graph
 		}
 		/// Retain the requested outputs until the next run or input change.
 		[[nodiscard]] auto run(std::span<const NodeId> outputs) -> std::expected<void, Failure>;
-		template <typename T>
-		[[nodiscard]] auto read(Port<T> port) const -> std::expected<T, Failure>
+		template <class T>
+		[[nodiscard]] auto read_ref(Port<T> port) const& -> std::expected<std::reference_wrapper<const T>, Failure>
 		{
-			if (auto valid = plan_.identity().validate(port.node, values_.size()); !valid)
+			if (auto valid = check(port); !valid)
 				return std::unexpected(valid.error());
-			const auto& value = values_[port.node.index];
 			if (!cache_[port.node.index].published)
 				return std::unexpected(Failure{Error::unbound, port.node});
-			if (auto p = std::any_cast<T>(&value))
-				return *p;
-			return std::unexpected(Failure{Error::type, port.node});
+			return std::cref(values_[port.node.index].get<T>());
 		}
-		template <typename T>
+		template <class T>
+		auto read_ref(Port<T>) const&& -> std::expected<std::reference_wrapper<const T>, Failure> = delete;
+		template <class T>
+		[[nodiscard]] auto read(Port<T> port) const -> std::expected<T, Failure>
+		{
+			auto ref = read_ref(port);
+			if (!ref)
+				return std::unexpected(ref.error());
+			return ref->get();
+		}
+		template <class T>
 		[[nodiscard]] auto evaluate(Port<T> port) -> std::expected<T, Failure>
 		{
+			if (auto valid = check(port); !valid)
+				return std::unexpected(valid.error());
 			if (auto ok = run(std::array{port.node}); !ok)
 				return std::unexpected(ok.error());
-			return read(port);
+			return values_[port.node.index].get<T>();
 		}
 
 	private:
-		auto bind(NodeId port, std::any value, internal::Binding binding) -> std::expected<void, Failure>;
+		template <class T>
+		auto check(Port<T> port) const -> std::expected<void, Failure>
+		{
+			if (auto valid = plan_.identity().validate(port.node, cache_.size()); !valid)
+				return valid;
+			if (plan_.steps()[port.node.index].node.result.type != typeid(T))
+				return std::unexpected(Failure{Error::type, port.node});
+			return {};
+		}
+		template <class T>
+		auto bind(Port<T> port, std::type_identity_t<T>&& value, internal::Binding binding)
+			-> std::expected<void, Failure>
+		{
+			if (auto valid = check(port); !valid)
+				return valid;
+			const auto i = port.node.index;
+			const auto& step = plan_.steps()[i];
+			if (step.node.kind != Kind::input)
+				return std::unexpected(Failure{Error::type, port.node});
+			internal::Slot replacement;
+			replacement.bind(pools_[step.pool]);
+			replacement.construct<T>(
+				[&]() -> T&&
+				{
+					return std::move(value);
+				});
+			release();
+			auto& previous = bindings_[step.binding];
+			if (!binding.version || previous.version != binding.version)
+				invalidate(i);
+			previous = binding;
+			values_[i].swap(replacement);
+			return {};
+		}
 		void release();
 		void invalidate(std::size_t root);
 		void unlink(std::size_t index);
@@ -69,16 +112,17 @@ namespace almond::math::graph
 		void discard(std::size_t index);
 		auto execute(std::span<const NodeId> outputs) -> std::expected<void, Failure>;
 		void trim(std::size_t bytes);
-		void save(std::size_t index, const std::any& value);
+		void save(std::size_t index);
 		Plan plan_;
 		Statistics stats_;
 		std::size_t budget_{};
 		std::size_t oldest_ = internal::none, newest_ = internal::none;
 		std::vector<internal::Binding> bindings_;
 		std::vector<internal::Entry> cache_;
-		std::vector<std::any> inputs_, values_;
+		// Slots must destroy their objects before the pools release their pages.
+		std::unique_ptr<internal::Pool[]> pools_;
+		std::unique_ptr<internal::Slot[]> values_;
 		std::vector<std::size_t> retained_, invalidated_, selected_;
 		std::vector<NodeId> request_;
-		std::vector<const std::any*> args_;
 	};
 } // namespace almond::math::graph

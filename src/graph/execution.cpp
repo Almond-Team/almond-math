@@ -6,9 +6,38 @@
 namespace almond::math::graph
 {
 	Execution::Execution(Plan plan)
-		: plan_{std::move(plan)}, bindings_(plan_.steps().size()), cache_(bindings_.size()), inputs_(bindings_.size()),
-		  values_(inputs_.size())
-	{}
+		: plan_{std::move(plan)}, bindings_(plan_.data_->inputs.size()), cache_(plan_.steps().size()),
+		  pools_(std::make_unique<internal::Pool[]>(plan_.data_->types.size())),
+		  values_(std::make_unique<internal::Slot[]>(cache_.size()))
+	{
+		for (std::size_t i = 0; i < plan_.data_->types.size(); ++i)
+			pools_[i].configure(*plan_.data_->types[i]);
+		for (std::size_t i = 0; i < cache_.size(); ++i)
+		{
+			const auto& step = plan_.steps()[i];
+			if (step.pool != internal::none)
+				values_[i].bind(pools_[step.pool]);
+			else if (step.node.kind == Kind::constant)
+				values_[i].refer(step.node.payload.get());
+		}
+	}
+
+	Execution::~Execution()
+	{
+		if (values_)
+			release();
+	}
+
+	auto Execution::operator=(Execution&& other) noexcept -> Execution&
+	{
+		if (this != &other)
+		{
+			// Release old slots while their pools still exist.
+			std::destroy_at(this);
+			std::construct_at(this, std::move(other));
+		}
+		return *this;
+	}
 
 	void Execution::release()
 	{
@@ -20,27 +49,12 @@ namespace almond::math::graph
 		retained_.clear();
 	}
 
-	auto Execution::bind(NodeId port, std::any value, internal::Binding binding) -> std::expected<void, Failure>
-	{
-		if (auto valid = plan_.identity().validate(port, inputs_.size()); !valid)
-			return valid;
-		const auto& node = plan_.steps()[port.index].node;
-		if (node.kind != Kind::input || node.result.type != value.type())
-			return std::unexpected(Failure{Error::type, port});
-		release();
-		if (!binding.version || bindings_[port.index].version != binding.version)
-			invalidate(port.index);
-		bindings_[port.index] = binding;
-		inputs_[port.index] = std::move(value);
-		return {};
-	}
-
 	auto Execution::run(std::span<const NodeId> outputs) -> std::expected<void, Failure>
 	{
 		release();
 		for (std::size_t i = 0; i < bindings_.size(); ++i)
 			if (bindings_[i].borrowed && !bindings_[i].version)
-				invalidate(i);
+				invalidate(plan_.data_->inputs[i]);
 		for (auto i : invalidated_)
 			cache_[i].invalidated = false;
 		invalidated_.clear();
@@ -97,33 +111,30 @@ namespace almond::math::graph
 		for (auto i : selected_)
 		{
 			auto& slot = cache_[i];
-			if (!slot.uses || values_[i].has_value())
+			if (!slot.uses || values_[i].address())
 				continue;
 			const auto& step = steps[i];
 			const auto& node = step.node;
 			auto id = plan_.identity().id(i);
-			if (node.kind == Kind::constant)
-				values_[i] = node.constant;
-			else if (node.kind == Kind::input)
+			if (node.kind == Kind::input)
+				return std::unexpected(Failure{Error::unbound, id});
+			if (node.invoke)
 			{
-				if (!inputs_[i].has_value())
-					return std::unexpected(Failure{Error::unbound, id});
-				values_[i] = inputs_[i];
-			}
-			else
-			{
-				args_.clear();
-				for (auto operand : step.operands)
-					args_.push_back(&values_[operand]);
 				++stats_.evaluations;
 				++slot.evaluations;
-				auto result = node.evaluate(args_);
+				auto result = node.invoke(node.payload.get(), values_.get(), step.operands.data(), values_[i]);
 				if (!result)
 					return std::unexpected(Failure{result.error(), id});
-				values_[i] = std::move(*result);
-				if (budget_)
-					save(i, values_[i]);
 			}
+			if (step.owner != internal::none)
+			{
+				// Pin before releasing the regular use, including a view of another view.
+				++cache_[step.owner].pins;
+				if (node.kind != Kind::operation)
+					values_[i].refer(values_[step.owner].address());
+			}
+			else if (budget_)
+				save(i);
 			for (auto operand : step.operands)
 				if (--cache_[operand].uses == 0)
 					discard(operand);

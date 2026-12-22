@@ -534,6 +534,7 @@ project "almond-math-domain-tests"
         "tests/quaternion_numbers.cpp",
         "tests/dual_motion.cpp",
         "tests/graph_contracts.cpp",
+        "tests/graph_lifetime.cpp",
         "tests/graph_scene.cpp",
         "tests/differences.cpp",
         "tests/forward_ad.cpp",
@@ -659,6 +660,9 @@ project "almond-math-google-benchmarks"
     files {
         "benchmarks/google_main.cpp",
         "benchmarks/graph_scene.cpp",
+        "benchmarks/graph_operations.cpp",
+        "benchmarks/graph_lifecycle.cpp",
+        "benchmarks/graph_reference.cpp",
         "benchmarks/forward_ad.cpp",
         "benchmarks/reverse_ad.cpp",
         "benchmarks/higher_ad.cpp",

@@ -15,6 +15,7 @@ namespace almond::math::graph
 			return nodes_.input<T>(std::move(name));
 		}
 		template <typename T>
+		requires(!borrowed_value<T>)
 		[[nodiscard]] auto constant(std::string name, T value) -> Port<T>
 		{
 			return nodes_.constant(std::move(name), std::move(value));
@@ -28,19 +29,23 @@ namespace almond::math::graph
 			(requests_.connect(arguments, result, slot++), ...);
 			return result;
 		}
+		template <class R, class F, class... T>
+		requires borrowed_value<R> && OperationFor<F, R, T...>
+		[[nodiscard]] auto apply_borrowed(std::string name, std::size_t owner, F function, Port<T>... arguments)
+			-> Port<R>
+		{
+			auto result = nodes_.borrowed_operation<R, T...>(std::move(name), owner, std::move(function));
+			std::size_t slot = 0;
+			(requests_.connect(arguments, result, slot++), ...);
+			return result;
+		}
 		/// All users of a specialized path must consume this checked port.
 		template <typename T, typename Predicate>
 		[[nodiscard]] auto guard(Port<T> input, Predicate accepted) -> Port<T>
 		{
-			return apply<T>(
-				"guard",
-				[check = std::move(accepted)](const T& v) -> std::expected<T, Error>
-				{
-					if (!std::invoke(check, v))
-						return std::unexpected(Error::record_again);
-					return v;
-				},
-				input);
+			auto result = nodes_.guard<T>(std::move(accepted));
+			requests_.connect(input, result);
+			return result;
 		}
 		template <typename T>
 		[[nodiscard]] auto output(std::string name, Port<T> value) -> Port<T>

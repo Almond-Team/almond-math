@@ -4,7 +4,9 @@
 
 #include "almond/math/geometry/roles.hpp"
 #include "almond/math/graph.hpp"
+#include "almond/math/graph/storage.hpp"
 #include "almond/math/numbers.hpp"
+#include "almond/math/tensor/product.hpp"
 #include "runtime_cases.hpp"
 
 namespace almond::math::tests
@@ -14,6 +16,131 @@ namespace almond::math::tests
 		using namespace graph;
 		struct World;
 		struct View;
+		auto pool_lifetime() -> bool
+		{
+			namespace slots = graph::internal;
+			struct alignas(64) Item
+			{
+				int& live;
+				Item(int& count, bool fail) : live(count)
+				{
+					if (fail)
+						throw std::domain_error("construction");
+					++live;
+				}
+				Item(const Item&) = delete;
+				~Item()
+				{
+					--live;
+				}
+			};
+			auto invalid = slots::type_ops<Item>;
+			invalid.size = std::numeric_limits<std::size_t>::max();
+			try
+			{
+				slots::Pool pool;
+				pool.configure(invalid);
+				return false;
+			}
+			catch (const std::bad_array_new_length&)
+			{}
+			int live = 0;
+			{
+				slots::Pool pool;
+				pool.configure(slots::type_ops<Item>);
+				std::array<slots::Slot, 65> values;
+				auto make = [&]
+				{
+					return Item{live, false};
+				};
+				const void* first = nullptr;
+				for (auto& value : values)
+				{
+					value.bind(pool);
+					value.construct<Item>(make);
+					if (!first)
+						first = value.address();
+					if (reinterpret_cast<std::uintptr_t>(value.address()) % alignof(Item) != 0)
+						return false;
+				}
+				try
+				{
+					values.front().construct<Item>(
+						[&]
+						{
+							return Item{live, true};
+						});
+					return false;
+				}
+				catch (const std::domain_error&)
+				{}
+				if (values.front().address() != first || live != 65)
+					return false;
+				values.front().reset();
+				values.front().construct<Item>(make);
+				if (values.front().address() != first || live != 65)
+					return false;
+			}
+			return live == 0;
+		}
+		using Shift = geometry::Displacement<float, World>;
+		template <typename T, std::size_t I>
+		concept Connects = requires(RelationBuilder& edges, Port<T> source, Operation<Shift, Shift> op) {
+			edges.connect(source, op.template input<I>());
+		};
+		static_assert(Connects<Shift, 0> && !Connects<Shift, 1>);
+		static_assert(!Connects<geometry::Point<float, World>, 0> && !Connects<geometry::Displacement<float, View>, 0>);
+		static_assert(OperationFor<std::plus<>, double, double, double>);
+		static_assert(!OperationFor<std::plus<>, int, double, double> && !OperationFor<std::plus<>, double, double>);
+
+		auto typed_connections() -> bool
+		{
+			struct Pair
+			{
+				double a, b;
+			};
+			const auto combine = [scale = 2.](double x, int y) -> std::expected<Pair, Error>
+			{
+				if (y == 0)
+					return std::unexpected(Error::domain);
+				return Pair{x * scale, x / y};
+			};
+			auto sum = [](const Pair& p)
+			{
+				return p.a + p.b;
+			};
+			NodeBuilder nodes;
+			RelationBuilder edges;
+			auto result = nodes.typed_operation<double, Pair>("sum", sum);
+			auto pair = nodes.typed_operation<Pair, double, int>("pair", combine);
+			auto x = nodes.input<double>("x");
+			auto y = nodes.input<int>("y");
+			edges.connect(pair.result, result.input<0>());
+			edges.connect(y, pair.input<1>());
+			edges.connect(x, pair.input<0>());
+			Execution run{finalize(nodes, edges).value()};
+			nodes.reset();
+			Recorder r;
+			auto a = r.input<double>("x");
+			auto b = r.input<int>("y");
+			auto port = r.apply<double>("sum", sum, r.apply<Pair>("pair", combine, a, b));
+			Execution recorded{r.finish().value()};
+			if (!run.set(x, 4.) || !run.set(y, 2) || !recorded.set(a, 4.) || !recorded.set(b, 2) ||
+			    run.evaluate(result.result) != 10. || recorded.evaluate(port) != 10. || !run.set(y, 0))
+				return false;
+			auto bad = run.evaluate(result.result);
+			return !bad && bad.error().reason == Error::domain && bad.error().node == pair.result.node &&
+			       !run.read(result.result);
+		}
+		template <std::size_t N>
+		auto spatial_shape() -> bool
+		{
+			using P = geometry::Point<float, World, N>;
+			using D = geometry::Displacement<float, World, N>;
+			const std::vector<std::size_t> shape{N};
+			return describe<P>().shape == shape && describe<D>().shape == shape &&
+			       compatible(describe<P>(), describe<D>()) == std::unexpected(Error::role);
+		}
 		auto descriptors() -> bool
 		{
 			Identity owner, other;
@@ -22,6 +149,11 @@ namespace almond::math::tests
 				return false;
 			++owner.generation;
 			using Point = geometry::Point<float, World>;
+			using Rectangle = tensor::Value<double, VectorSpace<2>, dual_t<VectorSpace<3>>>;
+			struct Plain {};
+			if (!spatial_shape<2>() || !spatial_shape<3>() || !spatial_shape<4>() || !spatial_shape<8>() ||
+			    describe<Rectangle>().shape != std::vector<std::size_t>{2, 3} || !describe<Plain>().shape.empty())
+				return false;
 			return owner.validate(first, 1).error().reason == Error::stale &&
 			       owner.validate(owner.id(1), 1).error().reason == Error::unknown &&
 			       compatible(describe<Point>(), describe<geometry::Displacement<float, World>>()) ==
@@ -41,16 +173,13 @@ namespace almond::math::tests
 			const auto i = nodes.constant("i", Q{0, 1, 0, 0});
 			const auto j = nodes.constant("j", Q{0, 0, 1, 0});
 			const auto product = nodes.operation<Q, Q, Q>("product", std::multiplies<>{});
-			const auto data = nodes.nodes();
 			const auto evaluate = [&](auto a, auto b)
 			{
 				edges.reset();
 				edges.connect(b, product, 1);
 				edges.connect(a, product, 0);
-				std::array<const std::any*, 2> args{};
-				for (auto edge : edges.relations())
-					args.at(edge.slot) = &data[edge.source.index].constant;
-				return std::any_cast<Q>(data[product.node.index].evaluate(args).value());
+				Execution run{finalize(nodes, edges).value()};
+				return run.evaluate(product).value();
 			};
 			const Q k{0, 0, 0, 1};
 			return evaluate(i, j) == k && evaluate(j, i) == -k && evaluate(i, i) == Q{-1, 0, 0, 0} &&
@@ -98,6 +227,19 @@ namespace almond::math::tests
 			if (!invalid(Error::type, a.node))
 				return false;
 			const auto out = nodes.output<geometry::Point<float, World>>("out");
+			edges.connect(nodes.input<geometry::Point<float, World, 4>>("4D"), out);
+			if (!invalid(Error::shape, out.node))
+				return false;
+			edges.connect(nodes.input<geometry::Point<double, World>>("fp64"), out);
+			if (!invalid(Error::type, out.node))
+				return false;
+			struct Distinct
+			{
+				using coefficient_type = float;
+			};
+			edges.connect(nodes.input<Distinct>("distinct"), a);
+			if (!invalid(Error::type, a.node))
+				return false;
 			edges.connect(nodes.input<geometry::Point<float, View>>("view"), out);
 			if (!invalid(Error::space, out.node))
 				return false;
@@ -130,6 +272,11 @@ namespace almond::math::tests
 			edges.reset();
 			const auto good = plan->required(std::array{out.node});
 			const auto both = plan->required(std::array{out.node, b.node});
+			Execution run{*plan};
+			if (!run.set(x, 2.) || run.evaluate(out) != 4. || run.evaluations(b.node) != 0 ||
+			    !run.run(std::array{out.node, x.node, out.node}) || run.read(x) != 2. || run.read(out) != 4. ||
+			    !run.run(std::array{x.node, out.node}) || run.evaluations(a.node) != 3 || run.evaluations(b.node) != 0)
+				return false;
 			return good && *good == std::vector<std::size_t>{x.node.index, a.node.index, out.node.index} && both &&
 			       both->size() == 4 && plan->steps()[x.node.index].consumers.size() == 2 &&
 			       plan->steps()[a.node.index].operands.size() == 2;
@@ -175,6 +322,12 @@ namespace almond::math::tests
 			if (!second.set(x, 4) || !second.run(std::array{out.node, b.node, x.node}))
 				return false;
 			const auto snapshot = second.read(out);
+			Port<int> wrong_input{x.node}, wrong_output{out.node};
+			if (second.set(wrong_input, 6).error().reason != Error::type ||
+			    second.read(wrong_output).error().reason != Error::type ||
+			    second.read_ref(wrong_output).error().reason != Error::type ||
+			    second.evaluate(wrong_output).error().reason != Error::type || second.read(out) != 16.0)
+				return false;
 			return snapshot == 16.0 && second.read(x) == 4.0 && second.read(b) == 0.25 && !second.read(a) &&
 			       second.set(x, 5) && second.evaluate(out) == 25.0 && snapshot == 16.0 && first.read(out) == 0.0;
 		}
@@ -264,6 +417,49 @@ namespace almond::math::tests
 				return false;
 			values[0] = 6;
 			return run.evaluate(other) == -12.0;
+		}
+		auto measured_cache() -> bool
+		{
+			using Data = std::vector<int>;
+			struct Unknown
+			{
+				Data values;
+			};
+			static_assert(graph::internal::container_bytes(16, std::numeric_limits<std::size_t>::max(), 2) == 0);
+			Recorder r;
+			auto source = r.input<int>("x");
+			auto v = r.apply<Data>(
+				"reserve",
+				[](int x)
+				{
+					Data data;
+					data.reserve(16);
+					data.push_back(x);
+					return data;
+				},
+				source);
+			auto u = r.apply<Unknown>(
+				"unknown",
+				[](const Data& d)
+				{
+					return Unknown{d};
+				},
+				v);
+			Execution run{r.finish().value()};
+			run.set(source, 5).value();
+			if (!run.run(std::array{v.node}))
+				return false;
+			const auto bytes = sizeof(Data) + sizeof(int) * run.read_ref(v).value().get().capacity();
+			run.set_budget(bytes - 1);
+			if (run.evaluate(v) != Data{5} || run.statistics().bytes || run.statistics().bypasses != 1)
+				return false;
+			run.set_budget(bytes);
+			if (!run.evaluate(u) || run.statistics().bytes != bytes || run.statistics().bypasses != 2)
+				return false;
+			Execution moved{run.plan()};
+			moved = std::move(run);
+			return moved.evaluate(u).value().values == Data{5} && moved.evaluations(v.node) == 3 &&
+			       moved.evaluations(u.node) == 2 && moved.statistics().hits == 1;
 		}
 		auto cache_limits() -> bool
 		{
@@ -368,7 +564,8 @@ namespace almond::math::tests
 	} // namespace
 	auto graph_contracts() -> bool
 	{
-		return failed_run() && pinned_cache() && descriptors() && cache_limits() && versions() && ownership() &&
-		       recording() && execution() && selection() && validation() && builders();
+		return pool_lifetime() && typed_connections() && failed_run() && pinned_cache() && descriptors() &&
+		       measured_cache() && cache_limits() && versions() && ownership() && recording() && execution() &&
+		       selection() && validation() && builders();
 	}
 } // namespace almond::math::tests

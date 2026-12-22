@@ -166,6 +166,7 @@ auto main() -> int
 		{quaternion_numbers, "quaternion_numbers checks failed.\n"},
 		{dual_motion, "dual_motion checks failed.\n"},
 		{graph_contracts, "graph_contracts checks failed.\n"},
+		{graph_lifetime, "graph_lifetime checks failed.\n"},
 		{graph_scene, "graph_scene checks failed.\n"},
 		{differences, "differences checks failed.\n"},
 		{forward_ad, "forward_ad checks failed.\n"},

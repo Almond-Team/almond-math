@@ -1,13 +1,15 @@
 #pragma once
 
-#include <any>
 #include <expected>
 #include <functional>
+#include <initializer_list>
+#include <ranges>
 #include <span>
 #include <string>
 
 #include "almond/math/graph/cache.hpp"
 #include "almond/math/graph/port.hpp"
+#include "almond/math/graph/storage.hpp"
 
 namespace almond::math::graph
 {
@@ -16,6 +18,7 @@ namespace almond::math::graph
 		input,
 		constant,
 		operation,
+		guard,
 		output
 	};
 	enum class Error
@@ -41,17 +44,32 @@ namespace almond::math::graph
 		NodeId node;
 		std::size_t slot{};
 	};
-	using Arguments = std::span<const std::any* const>;
-	using Kernel = std::function<std::expected<std::any, Error>(Arguments)>;
+	// Specialize for user-defined views whose storage belongs to another value.
+	template <typename T>
+	inline constexpr bool borrowed_value =
+		std::is_pointer_v<T> || std::ranges::borrowed_range<T> || requires(const T& t) {
+			typename T::element_type;
+			t.data();
+		} || requires(const T& t) { t.strides(); } || requires(const T& t) { t.soa(); };
+
+	template <typename T>
+	inline constexpr bool borrowed_value<std::reference_wrapper<T>> = true;
+	template <typename T>
+	inline constexpr bool borrowed_value<std::initializer_list<T>> = true;
+
+	using Kernel = std::expected<void, Error> (*)(const void*, const internal::Slot*, const std::size_t*,
+	                                              internal::Slot&);
 	struct Node
 	{
 		Kind kind;
 		std::string name;
 		Descriptor result;
 		std::span<const Descriptor> inputs;
-		Kernel evaluate;
-		std::any constant;
-		std::size_t (*measure)(const std::any&){};
+		const internal::TypeOps* type;
+		std::shared_ptr<const void> payload{};
+		Kernel invoke{};
+		std::size_t owner_slot = internal::none;
+		bool borrowed{};
 	};
 	namespace internal
 	{

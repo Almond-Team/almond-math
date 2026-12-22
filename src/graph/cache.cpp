@@ -8,9 +8,20 @@ namespace almond::math::graph
 	// A slot can be pinned by this run, a published output, or the LRU.
 	void Execution::discard(std::size_t i)
 	{
-		const auto& entry = cache_[i];
-		if (!entry.bytes && !entry.uses && !entry.published)
+		while (true)
+		{
+			const auto& entry = cache_[i];
+			if (entry.bytes || entry.uses || entry.published || entry.pins || !values_[i].address())
+				return;
+			const auto& step = plan_.steps()[i];
+			if (step.node.kind == Kind::input || step.node.kind == Kind::constant)
+				return;
 			values_[i].reset();
+			if (step.owner == internal::none)
+				return;
+			i = step.owner;
+			--cache_[i].pins;
+		}
 	}
 	void Execution::unlink(std::size_t i)
 	{
@@ -85,14 +96,19 @@ namespace almond::math::graph
 	}
 	void Execution::set_budget(std::size_t bytes)
 	{
+		if (bytes)
+			invalidated_.reserve(cache_.size());
 		budget_ = bytes;
 		trim(bytes);
 	}
-	void Execution::save(std::size_t i, const std::any& value)
+	void Execution::save(std::size_t i)
 	{
-		auto bytes = plan_.steps()[i].node.measure(value);
+		auto bytes = plan_.steps()[i].node.type->measure(values_[i].address());
 		if (!bytes || bytes > budget_)
+		{
+			++stats_.bypasses;
 			return;
+		}
 		trim(budget_ - bytes);
 		touch(i);
 		cache_[i].bytes = bytes;

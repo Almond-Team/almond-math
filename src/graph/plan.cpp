@@ -40,6 +40,29 @@ namespace almond::math::graph
 		bool ordered = true;
 		for (std::size_t index = 0; index < count; ++index)
 		{
+			auto& step = steps[index];
+			const auto& node = step.node;
+			if (node.kind == Kind::input)
+			{
+				step.binding = data->inputs.size();
+				data->inputs.push_back(index);
+			}
+			if (node.kind == Kind::operation || node.kind == Kind::input)
+			{
+				auto& types = data->types;
+				const auto it = std::ranges::find(types, node.type);
+				step.pool = static_cast<std::size_t>(it - types.begin());
+				if (it == types.end())
+					types.push_back(node.type);
+			}
+			if (node.borrowed && node.owner_slot == internal::none)
+				return std::unexpected(Failure{Error::missing, id.id(index)});
+			if (node.owner_slot != internal::none)
+			{
+				if (node.owner_slot >= step.operands.size())
+					return std::unexpected(Failure{Error::unknown, id.id(index), node.owner_slot});
+				step.owner = step.operands[node.owner_slot];
+			}
 			const auto& operands = steps[index].operands;
 			for (std::size_t slot = 0; slot < operands.size(); ++slot)
 			{
@@ -98,6 +121,7 @@ namespace almond::math::graph
 			used[port.index] = true;
 		}
 		std::vector<std::size_t> selected;
+		selected.reserve(order().size());
 		for (auto index : order() | std::views::reverse)
 		{
 			if (!used[index])

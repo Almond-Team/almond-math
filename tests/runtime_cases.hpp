@@ -82,6 +82,7 @@ namespace almond::math::tests
 	[[nodiscard]] auto quaternion_numbers() -> bool;
 	[[nodiscard]] auto dual_motion() -> bool;
 	[[nodiscard]] auto graph_contracts() -> bool;
+	[[nodiscard]] auto graph_lifetime() -> bool;
 	[[nodiscard]] auto graph_scene() -> bool;
 	[[nodiscard]] auto differences() -> bool;
 	[[nodiscard]] auto forward_ad() -> bool;
