@@ -1,5 +1,6 @@
 #include <benchmark/benchmark.h>
 
+#include "../src/geometry/mikk_triangles.hpp"
 #include "../tests/cases/mikk_reference.hpp"
 #include "../tests/cases/numerical_cost.hpp"
 #include "almond/math/geometry/tangent_indices.hpp"
@@ -60,6 +61,7 @@ namespace
 	enum class Stage
 	{
 		direct,
+		triangles,
 		prepare,
 		generate,
 		split
@@ -79,10 +81,19 @@ namespace
 			return;
 		}
 		ref::Reference direct{input->corners(), raw};
+		std::vector<tangents::Result> candidate(corners);
+		if (!direct.run(true) || !tangents::detail::triangle_frames(input->corners(), candidate, heap) ||
+		    candidate != raw)
+		{
+			state.SkipWithError("triangle kernel differs from MikkTSpace");
+			return;
+		}
 		auto run = [&](std::pmr::memory_resource& resource)
 		{
 			if constexpr (stage == Stage::direct)
-				return direct.run();
+				return direct.run(true);
+			if constexpr (stage == Stage::triangles)
+				return tangents::detail::triangle_frames(input->corners(), candidate, resource);
 			if constexpr (stage == Stage::prepare)
 				return mesh.prepare(resource);
 			if constexpr (stage == Stage::generate)
@@ -115,7 +126,32 @@ namespace
 #endif
 	}
 
+	template <bool Native>
+	void connected(benchmark::State& state)
+	{
+		auto& heap = *std::pmr::get_default_resource();
+		const auto input = ref::grid(static_cast<unsigned>(state.range(0)), true);
+		std::vector<tangents::Result> raw(input.size()), candidate(input.size());
+		ref::Reference direct{input, raw};
+		if (!direct.run(true) || !tangents::detail::triangle_frames(input, candidate, heap) || candidate != raw)
+		{
+			state.SkipWithError("connected mesh differs from MikkTSpace");
+			return;
+		}
+		for (auto _ : state)
+		{
+			const bool ok = Native ? direct.run(true) : tangents::detail::triangle_frames(input, candidate, heap);
+			benchmark::DoNotOptimize(ok);
+			benchmark::ClobberMemory();
+		}
+		state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(input.size()));
+		state.counters["corners"] = static_cast<double>(input.size());
+	}
+
+	BENCHMARK_TEMPLATE(connected, true)->Name("tangents/grid/direct")->Arg(32)->Arg(128);
+	BENCHMARK_TEMPLATE(connected, false)->Name("tangents/grid/triangles")->Arg(32)->Arg(128);
 	BENCHMARK_TEMPLATE(measure, Stage::direct)->Name("tangents/direct")->Arg(0)->Arg(50)->Arg(100);
+	BENCHMARK_TEMPLATE(measure, Stage::triangles)->Name("tangents/triangles")->Arg(0)->Arg(50)->Arg(100);
 	BENCHMARK_TEMPLATE(measure, Stage::prepare)->Name("tangents/prepare")->Arg(0)->Arg(50)->Arg(100);
 	BENCHMARK_TEMPLATE(measure, Stage::generate)->Name("tangents/generate")->Arg(0)->Arg(50)->Arg(100);
 	BENCHMARK_TEMPLATE(measure, Stage::split)->Name("tangents/split")->Arg(0)->Arg(50)->Arg(100);

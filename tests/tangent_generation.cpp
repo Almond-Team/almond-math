@@ -1,3 +1,4 @@
+#include "../src/geometry/mikk_triangles.hpp"
 #include "almond/math/geometry/spatial_queries.hpp"
 #include "cases/mikk_reference.hpp"
 #include "tangent_cases.hpp"
@@ -42,6 +43,42 @@ namespace almond::math::tests
 				}
 			}
 			return (basic[0].sign != basic[3].sign) == mirrored;
+		}
+
+		auto compare_triangles(std::span<const tangents::Corner> input, bool supported) -> bool
+		{
+			auto& heap = *std::pmr::get_default_resource();
+			std::vector<tangents::Result> expected(input.size()), direct(input.size());
+			if (!mikk::Reference{input, expected}.run(true) ||
+			    tangents::detail::triangle_frames(input, direct, heap) != supported ||
+			    (supported && direct != expected))
+				return false;
+			const auto result = tangents::generate(input, DegenerateTangent::reject, heap);
+			return result && std::ranges::equal(*result, expected);
+		}
+		auto connected() -> bool
+		{
+			for (unsigned side : {2u, 8u, 32u})
+				for (bool mirror : {false, true})
+				{
+					auto grid = mikk::grid(side, mirror);
+					if (!compare_triangles(grid, true))
+						return false;
+					for (std::ptrdiff_t j = 0; j < std::ssize(grid) / 2; j += 3)
+						std::swap_ranges(grid.begin() + j, grid.begin() + j + 3, grid.end() - j - 3);
+					if (!compare_triangles(grid, true))
+						return false;
+				}
+			// One reversed edge and opposite projected bitangents require separate subgroups.
+			using C = tangents::Corner;
+			C a{0, {0, 0, 0}, {0, 0, 1}, {0, 0}}, b{1, {1, 0, 0}, {0, 0, 1}, {1, 0}};
+			C c{2, {0, 1, 0}, {0, 0, 1}, {0, 1}}, d{3, {0, 2, 0}, {0, 0, 1}, {0, -1}};
+			const std::array folded{a, b, c, b, a, d};
+			if (!compare_triangles(folded, false))
+				return false;
+			d.position[1] = -1;
+			const std::array repeated{a, b, c, b, a, d, a, b, c};
+			return compare_triangles(repeated, false);
 		}
 
 		auto degeneracies() -> bool
@@ -106,6 +143,6 @@ namespace almond::math::tests
 		for (std::size_t i = 3; i < 6; ++i)
 			square.normals[i] = mikk::Square::N{linalg::make_vec(1.f, -1.f, 1.f)};
 		square.uv[5] = linalg::make_vec(-0.25f, 2.f);
-		return matches(square, false) && degeneracies();
+		return matches(square, false) && connected() && degeneracies();
 	}
 } // namespace almond::math::tests

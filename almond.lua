@@ -257,8 +257,10 @@ project "almond-math-tangents"
         kind = "static",
         public_deps = { "almond-math-core" },
         private_includes = { "third_party/mikktspace" },
-        sources = { "third_party/mikktspace/mikktspace.c", "src/geometry/tangents.cpp" },
+        sources = { "third_party/mikktspace/mikktspace.c", "src/geometry/tangents.cpp",
+                    "src/geometry/mikk_triangles.cpp" },
         cflags = { "/fp:precise" },
+        cxxflags = { "/fp:precise" },
     }
 
 project "almond-math-transforms"

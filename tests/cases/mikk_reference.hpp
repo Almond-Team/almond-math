@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <span>
+#include <vector>
 
 #include "../../third_party/mikktspace/mikktspace.h"
 #include "almond/math/geometry/tangents.hpp"
@@ -22,7 +23,7 @@ namespace almond::math::tests::mikk
 		{
 			return static_cast<std::size_t>(f * 3 + j);
 		}
-		auto run() -> bool
+		auto run(bool full_only = false) -> bool
 		{
 			SMikkTSpaceInterface methods{};
 			methods.m_getNumFaces = [](const SMikkTSpaceContext* c)
@@ -59,6 +60,21 @@ namespace almond::math::tests::mikk
 				item.scale_s = s;
 				item.scale_t = v;
 			};
+			if (full_only)
+			{
+				methods.m_setTSpaceBasic = nullptr;
+				methods.m_setTSpace = [](const SMikkTSpaceContext* c, const float* t, const float* b, float s, float v,
+				                         tbool positive, int f, int j)
+				{
+					auto& item = self(c).output[offset(f, j)];
+					std::copy_n(t, 3, item.tangent.begin());
+					std::copy_n(b, 3, item.bitangent.begin());
+					item.scale_s = s;
+					item.scale_t = v;
+					item.sign = positive ? 1.f : -1.f;
+					item.source = geometry::TangentSource::generated;
+				};
+			}
 			SMikkTSpaceContext context{&methods, this};
 			return genTangSpaceDefault(&context) != 0;
 		}
@@ -69,6 +85,39 @@ namespace almond::math::tests::mikk
 	{
 		return *geometry::AttributeView<S, const T>::make(*StridedSpan<const T>::make(data, data.size()),
 		                                                  {data.size(), 1});
+	}
+
+	// Each face owns distinct indices. The tangent generator must weld by attributes.
+	inline auto grid(unsigned side, bool mirror = false) -> std::vector<geometry::tangents::Corner>
+	{
+		std::vector<geometry::tangents::Corner> result;
+		result.reserve(6uz * side * side);
+		for (unsigned j = 0; j < side; ++j)
+			for (unsigned i = 0; i < side; ++i)
+			{
+				auto corner = [&](unsigned x, unsigned y)
+				{
+					float u = static_cast<float>(x) / static_cast<float>(side);
+					const float v = static_cast<float>(y) / static_cast<float>(side);
+					const float z = 0.25f * u * v + 0.125f * u * u;
+					const float a = -0.25f * (u + v), b = -0.25f * u;
+					const float inv = 1.f / std::sqrt(a * a + b * b + 1.f);
+					const float px = x == 0 && result.size() % 2 ? -0.f : u;
+					if (mirror && i >= side / 2)
+						u = 1.f - u;
+					result.push_back({result.size(),
+					                  {px, v, z},
+					                  {a * inv, b * inv, inv},
+					                  {u + 0.125f * v * v, v + 0.0625f * u * v}});
+				};
+				corner(i, j);
+				corner(i + 1, j);
+				corner(i + 1, j + 1);
+				corner(i, j);
+				corner(i + 1, j + 1);
+				corner(i, j + 1);
+			}
+		return result;
 	}
 
 	struct Square

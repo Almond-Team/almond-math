@@ -4,6 +4,7 @@
 #include <tuple>
 
 #include "almond/math/geometry/tangents.hpp"
+#include "mikk_triangles.hpp"
 
 namespace almond::math::geometry::tangents
 {
@@ -179,9 +180,12 @@ namespace almond::math::geometry::tangents
 			for (float x : item.position)
 				if (!(std::abs(x) <= std::numeric_limits<float>::max() / 2))
 					return std::unexpected(TangentError::invalid_frame);
-		Adapter adapter{input, output, faces};
-		if (!adapter.run())
-			return std::unexpected(TangentError::generation_failed);
+		if (faces.size() != input.size() / 3 || !detail::triangle_frames(input, output, memory))
+		{
+			Adapter adapter{input, output, faces};
+			if (!adapter.run())
+				return std::unexpected(TangentError::generation_failed);
+		}
 		for (auto f : faces)
 			for (std::size_t i = f * 3; i < f * 3 + 3; ++i)
 				if (!checked(output[i], input[i]))

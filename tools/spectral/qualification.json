@@ -373,10 +373,25 @@
     "fields",
     "clifford"
   ],
+  "tangentKernels": [
+    "direct/0",
+    "direct/50",
+    "direct/100",
+    "triangles/0",
+    "triangles/50",
+    "triangles/100",
+    "grid/direct/32",
+    "grid/direct/128",
+    "grid/triangles/32",
+    "grid/triangles/128"
+  ],
   "tangents": [
     "direct/0",
     "direct/50",
     "direct/100",
+    "triangles/0",
+    "triangles/50",
+    "triangles/100",
     "prepare/0",
     "prepare/50",
     "prepare/100",

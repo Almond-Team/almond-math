@@ -46,6 +46,7 @@ foreach($entry in $manifest.google.GetEnumerator()){
     }
 }
 foreach($t in $manifest.tangents){Test-GoogleRows "tangents/$t" "$cpu/tangents/$($t.Replace('/','-')).json" @("tangents/$t") 5}
+Test-GoogleRows 'tangents/kernels' "$cpu/tangents/kernels.json" @($manifest.tangentKernels | ForEach-Object {"tangents/$_"}) 9
 $lighting=Get-Content "$PSScriptRoot/lighting.json" -Raw|ConvertFrom-Json
 $names=foreach($method in $lighting.methods){foreach($n in $lighting.budgets){"lighting/$method/$n/real_time"}}
 Test-GoogleRows lighting "$cpu/lighting.json" $names 15
