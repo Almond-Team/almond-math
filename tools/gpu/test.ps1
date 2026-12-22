@@ -93,6 +93,7 @@ $sections=[ordered]@{
     harmonics=@('sh_basis','sh_rotation','sh_diff','sh_filter','mueller','psh')
     algebra=@('algebra')
 }
+if ($lines -contains "fft-lanes`t256") { $sections.fourier+=@('fft_short','fft_wide') }
 $sent=@($lines -match '^dispatch\s' | ForEach-Object {$_.Split("`t")[1]})
 $missingCopies=@(foreach($kind in 'source','ir'){
     foreach($group in 32,64){

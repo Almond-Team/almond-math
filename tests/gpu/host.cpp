@@ -520,6 +520,7 @@ namespace gpu_tests
 		std::copy_n(l.maxComputeWorkGroupCount, 3, caps.groups.data());
 		caps.group_width = std::min(l.maxComputeWorkGroupSize[0], l.maxComputeWorkGroupInvocations);
 		caps.local_bytes = l.maxComputeSharedMemorySize;
+		caps.contiguous = 2048;
 		caps.bindings = std::min(l.maxDescriptorSetStorageBuffers, l.maxPerStageDescriptorStorageBuffers);
 		caps.push_bytes = l.maxPushConstantsSize;
 		caps.range = l.maxStorageBufferRange;

@@ -33,8 +33,14 @@ namespace gpu_tests::device
 		bool coherent{};
 		VkDescriptorBufferInfo info{};
 		VkDeviceSize total{}, allocation{};
+		std::function<void(bool)> transfer;
 		void sync(VkDevice device, bool upload) const
 		{
+			if (transfer)
+			{
+				transfer(upload);
+				return;
+			}
 			if (coherent)
 				return;
 			// The entire dedicated allocation is mapped, including the last partial atom.
@@ -74,6 +80,8 @@ namespace gpu_tests::device
 		Words result;
 		unsigned status{};
 		std::vector<Times> timings;
+		std::vector<std::vector<double>> pass_us;
+		VkQueryPool pass_queries{};
 		double compile_us{};
 		Bytes allocated{}, workspace{};
 		unsigned dispatches{}, allocations{};
@@ -83,8 +91,15 @@ namespace gpu_tests::device
 	void replay(const Context&, Cleanup&, Observation&, Clock::time_point, const Buffer& source, const Buffer& target,
 	            const Buffer* status, std::span<const unsigned> input, unsigned runs, const Record& record);
 #ifdef ALMOND_TEST_VKFFT
-	auto vkfft(Context, const Plan&, std::span<const unsigned>, unsigned runs, bool inplace) -> Observation;
+	auto vkfft(Context, const Plan&, std::span<const unsigned>, unsigned runs, bool inplace, bool dump = false)
+		-> Observation;
 #endif
+	enum class BlockMode
+	{
+		specialized,
+		generic,
+		profile
+	};
 	auto execute(const Context&, const Path&, const Plan&, std::span<const unsigned> input, unsigned runs = 1,
-	             bool inplace = false, bool embedded = false) -> Observation;
+	             bool inplace = false, bool embedded = false, BlockMode mode = BlockMode::specialized) -> Observation;
 } // namespace gpu_tests::device

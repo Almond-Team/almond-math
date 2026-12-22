@@ -1,6 +1,6 @@
 #Requires -Version 7.2
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Package,[switch]$ReadOnlyLogs,[switch]$Test)
+param([Parameter(Mandatory)][string]$Package,[switch]$ReadOnlyLogs,[switch]$Test,[string]$Baseline)
 $ErrorActionPreference='Stop'
 [System.Threading.Thread]::CurrentThread.CurrentCulture=[Globalization.CultureInfo]::InvariantCulture
 Set-StrictMode -Version Latest
@@ -13,7 +13,7 @@ $receipt=[ordered]@{package=(Split-Path $Package -Leaf); exe=(Get-FileHash $exe)
     build=$manifest.toolchain;profile='release-gpu-compare';VkFFT=(Get-Content "$PSScriptRoot/vkfft.json" -Raw|ConvertFrom-Json).revision
     shader=@{};cache='Fresh plans and pipeline handles, persistent driver cache uncontrolled'; seed=123456789; storage='FP32, mapped, dedicated, guarded';reference='FP64 pocketfft';checks='spirv-val vulkan1.2, reflected descriptors and push offsets, input and guards'}
 foreach($variant in 'source','ir'){
-    foreach($name in 'fft_blocks','fft_transfer'){
+    foreach($name in 'fft_blocks','fft_wide','fft_short','fft_transfer'){
         $key="precise-column/$variant/$name"
         $file="$Package/$key.spv"
         $digest=(Get-FileHash $file).Hash
@@ -136,7 +136,7 @@ foreach($a in $all){
     $v=$peers[(Get-Key $a)]
     Assert-Pair $a $v
     $ratio=if($a.gpu -gt 0 -and $v.gpu -gt 0){$v.gpu/$a.gpu}else{'below-resolution'}
-    $a | Add-Member -NotePropertyMembers @{deviceRatio=$ratio;fullRatio=$v.total/$a.total;vkAdapter=$v.adapter}
+    $a | Add-Member -NotePropertyMembers ([ordered]@{fullRatio=$v.total/$a.total;vkAdapter=$v.adapter;deviceRatio=$ratio})
 }
 if($Test){
     $a=$all[1]
@@ -153,6 +153,44 @@ if($Test){
     try{Assert-Pair $a $null}catch{$rejected=$true}
     if(!$rejected){throw 'Accepted missing comparator'}
     'Rejected nine invalid comparisons'
+}
+if ($Baseline) {
+    # Compare one canonical resident IR run per input, never a best-of across variants.
+    function Test-Canonical($row) {
+        $row.backend -eq 'almond' -and $row.variant -eq 'ir' -and $row.transpose -eq 0 -and
+            $row.balanced -eq 1 -and $row.fused -eq 1
+    }
+    $before = @{}
+    foreach ($row in Import-Csv -LiteralPath $Baseline) {
+        if (!(Test-Canonical $row)) {continue}
+        $key = Get-Key $row
+        if ($before.ContainsKey($key)) {throw "Duplicate baseline $key"}
+        $before[$key] = $row
+    }
+    if ($before.Count -ne $peers.Count) {throw 'Incomplete baseline'}
+    $comparison = foreach ($row in $all) {
+        if (!(Test-Canonical $row)) {continue}
+        $key = Get-Key $row
+        if (!$before.ContainsKey($key)) {throw "Missing baseline $key"}
+        $old = $before[$key]
+        $vk = $peers[$key]
+        Assert-Pair $old $vk
+        foreach ($sample in $row,$old,$vk) {
+            if (![double]::IsFinite([double]$sample.gpu) -or [double]$sample.gpu -le 0) {throw "No median for $key"}
+        }
+        [pscustomobject]@{
+            x=$row.x; y=$row.y; z=$row.z; batch=$row.batch; kind=$row.kind; inverse=$row.direction
+            baseline_us=[math]::Round([double]$old.gpu,3); almond_us=[math]::Round([double]$row.gpu,3)
+            vkfft_us=[math]::Round([double]$vk.gpu,3)
+            speedup=[math]::Round([double]$old.gpu/[double]$row.gpu,3)
+            almond_over_vkfft=[math]::Round([double]$row.gpu/[double]$vk.gpu,3)
+            old_compile_ms=[math]::Round([double]$old.compile/1000,3)
+            compile_ms=[math]::Round([double]$row.compile/1000,3)
+            vkfft_compile_ms=[math]::Round([double]$vk.compile/1000,3)
+            workspace_bytes=$row.workspace; old_workspace_bytes=$old.workspace
+        }
+    }
+    $comparison | Sort-Object {[long]$_.x}, {[long]$_.y}, batch, kind, inverse | Export-Csv "$dir/fft-comparison.csv"
 }
 $all | Sort-Object backend | Export-Csv "$dir/fft-gpu.csv"
 ($control+$extras) | Export-Csv "$dir/fft-controls.csv"

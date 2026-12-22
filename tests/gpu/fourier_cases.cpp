@@ -125,6 +125,62 @@ namespace gpu_tests
 				s.check({"fft-checked", "hermitian", Rule::numeric}, n, 0, valid.status, 0);
 			}
 		}
+		void fused(Suite& s, const Path& dir)
+		{
+			using namespace gpu::fft;
+			const auto ctx = s.host.context();
+			if (ctx.caps.group_width >= 256)
+				std::cout << "fft-lanes\t256\n";
+			// Include a partially occupied tile, a late invalid workgroup and
+			// a prime with padding. No earlier group may publish a valid prefix.
+			for (auto shape : {std::array{1u, 1u, 1u}, std::array{63u, 1u, 1u}, std::array{1024u, 1u, 1u},
+			                   std::array{1920u, 5u, 1u}, std::array{1009u, 9u, 1u}, std::array{65536u, 1u, 1u}})
+			{
+				Description desc{shape};
+				auto plan = Plan::make(desc, ctx.caps).value();
+				Words in(plan.lifetime(Slot::input).bytes / 4);
+				in.back() = std::bit_cast<U>(std::numeric_limits<float>::quiet_NaN());
+				auto bad = device::execute(ctx, dir, plan, in);
+				require(bad.status == 1 && std::ranges::all_of(bad.result,
+				                                               [](auto x)
+				                                               {
+																   return x == 0xcdcdcdcdu;
+															   }),
+				        "invalid fused input published");
+				in.back() = 0;
+				in[0] = std::bit_cast<U>(1.f);
+				for (auto mode : {device::BlockMode::generic, device::BlockMode::specialized})
+				{
+					auto run = device::execute(ctx, dir, plan, in, 2, false, false, mode);
+					require(!run.status, "stale error");
+					for (std::size_t i = 0; i < run.result.size(); ++i)
+						require(std::abs(std::bit_cast<float>(run.result[i]) - (i % 2 ? 0.f : 1.f)) < 2.e-6f,
+						        "fused impulse");
+				}
+				for (const auto& pass : plan.passes())
+					if (pass.workgroup_size == 256)
+						std::cout << "dispatch\t"
+						          << (dir / (pass.kernel == Kernel::short_line ? "fft_short.spv" : "fft_wide.spv"))
+						                 .lexically_relative(s.root)
+						                 .generic_string()
+						          << '\t' << pass.params.groups * 256 << "\t256\n";
+				s.check({"fft-checked", "fused", Rule::numeric}, shape[0], 0, 0, 0);
+			}
+			for (U n : {1u, 64u, 2048u, 65536u})
+			{
+				Description desc{{n, 1, 1}, 1, {Transform::c2r, spectral::Direction::inverse}};
+				auto plan = Plan::make(desc, ctx.caps).value();
+				Words in(plan.lifetime(Slot::input).bytes / 4);
+				in.back() = std::bit_cast<U>(1.f);
+				auto bad = device::execute(ctx, dir, plan, in);
+				require(bad.status == 2 && std::ranges::all_of(bad.result,
+				                                               [](auto x)
+				                                               {
+																   return x == 0xcdcdcdcdu;
+															   }),
+				        "invalid endpoint published");
+			}
+		}
 		void replay(Suite& s, const Path& dir)
 		{
 			using namespace gpu::fft;
@@ -159,6 +215,7 @@ namespace gpu_tests
 			for (unsigned n : {16u, 65u, 4096u})
 			{
 				gpu::fft::Description desc{{n, 1, 1}};
+				desc.fuse_io = false;
 				auto plan = gpu::fft::Plan::make(desc, ctx.caps).value();
 				Words in(2uz * n);
 				in[2] = std::bit_cast<unsigned>(1.f);
@@ -202,6 +259,7 @@ namespace gpu_tests
 			local(s, dir);
 			chain(s, dir);
 			checked_half(s, dir);
+			fused(s, dir);
 			replay(s, dir);
 		}
 	}

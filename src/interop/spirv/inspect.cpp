@@ -157,60 +157,74 @@ namespace almond::math::interop::spirv
 
 	auto inspect(std::span<const std::uint32_t> words, const Query& q) -> std::expected<Inspection, Failure>
 	{
+		auto results = inspect_many(words, {&q, 1});
+		if (!results)
+			return std::unexpected(results.error());
+		return std::move(results->front());
+	}
+	auto inspect_many(std::span<const std::uint32_t> words, std::span<const Query> queries)
+		-> std::expected<std::vector<Inspection>, Failure>
+	{
 		auto valid = validate(words);
 		if (!valid)
 			return std::unexpected(Failure{Error::invalid, valid.error()});
 		try
 		{
 			Compiler c{words.data(), words.size()};
-			const auto model = stage(q.stage);
+			std::vector<Inspection> results;
+			results.reserve(queries.size());
 			const auto entries = c.get_entry_points_and_stages();
-			if (!std::ranges::any_of(entries,
-			                         [&](auto& e)
-			                         {
-										 return e.name == q.entry && e.execution_model == model;
-									 }))
-				return std::unexpected(Failure{Error::entry, q.entry});
-			c.set_entry_point(q.entry, model);
-			const auto resources = c.get_shader_resources(c.get_active_interface_variables());
-			std::optional<spirv_cross::Resource> selected;
-			Resource found{};
-			auto scan = [&](const auto& list, Resource kind)
+			for (const auto& q : queries)
 			{
-				for (const auto& item : list)
+				const auto model = stage(q.stage);
+				if (!std::ranges::any_of(entries,
+				                         [&](auto& e)
+				                         {
+											 return e.name == q.entry && e.execution_model == model;
+										 }))
+					return std::unexpected(Failure{Error::entry, q.entry});
+				c.set_entry_point(q.entry, model);
+				const auto resources = c.get_shader_resources(c.get_active_interface_variables());
+				std::optional<spirv_cross::Resource> selected;
+				Resource found{};
+				auto scan = [&](const auto& list, Resource kind)
 				{
-					if (!c.has_decoration(item.id, spv::DecorationDescriptorSet) ||
-					    !c.has_decoration(item.id, spv::DecorationBinding) ||
-					    c.get_decoration(item.id, spv::DecorationDescriptorSet) != q.set ||
-					    c.get_decoration(item.id, spv::DecorationBinding) != q.binding)
-						continue;
-					if (selected)
-						throw Failure{Error::ambiguous, "multiple active blocks"};
-					selected = item;
-					found = kind;
+					for (const auto& item : list)
+					{
+						if (!c.has_decoration(item.id, spv::DecorationDescriptorSet) ||
+						    !c.has_decoration(item.id, spv::DecorationBinding) ||
+						    c.get_decoration(item.id, spv::DecorationDescriptorSet) != q.set ||
+						    c.get_decoration(item.id, spv::DecorationBinding) != q.binding)
+							continue;
+						if (selected)
+							throw Failure{Error::ambiguous, "multiple active blocks"};
+						selected = item;
+						found = kind;
+					}
+				};
+				scan(resources.storage_buffers, Resource::storage);
+				scan(resources.uniform_buffers, Resource::uniform);
+				if (!selected)
+					return std::unexpected(Failure{Error::missing, "no active block"});
+				if (q.resource != found)
+					return std::unexpected(Failure{Error::resource, "descriptor class"});
+				const auto& type = c.get_type(selected->base_type_id);
+				const auto layout = found == Resource::storage ? Layout::std430 : Layout::std140;
+				Inspection result{q,
+				                  {found, layout, members(c, type, layout, Convention::native)},
+				                  {found, layout, members(c, type, layout, q.convention)}};
+				result.buffer_count = resources.storage_buffers.size() + resources.uniform_buffers.size();
+				if (q.stage == Stage::compute)
+				{
+					for (unsigned axis = 0; axis < 3; ++axis)
+						result.local_size[axis] = c.get_execution_mode_argument(spv::ExecutionModeLocalSize, axis);
 				}
-			};
-			scan(resources.storage_buffers, Resource::storage);
-			scan(resources.uniform_buffers, Resource::uniform);
-			if (!selected)
-				return std::unexpected(Failure{Error::missing, "no active block"});
-			if (q.resource != found)
-				return std::unexpected(Failure{Error::resource, "descriptor class"});
-			const auto& type = c.get_type(selected->base_type_id);
-			const auto layout = found == Resource::storage ? Layout::std430 : Layout::std140;
-			Inspection result{q,
-			                  {found, layout, members(c, type, layout, Convention::native)},
-			                  {found, layout, members(c, type, layout, q.convention)}};
-			result.buffer_count = resources.storage_buffers.size() + resources.uniform_buffers.size();
-			if (q.stage == Stage::compute)
-			{
-				for (unsigned axis = 0; axis < 3; ++axis)
-					result.local_size[axis] = c.get_execution_mode_argument(spv::ExecutionModeLocalSize, axis);
+				if (resources.push_constant_buffers.size() == 1)
+					result.push_constants = members(c, c.get_type(resources.push_constant_buffers.front().base_type_id),
+					                                Layout::std430, q.convention);
+				results.push_back(std::move(result));
 			}
-			if (resources.push_constant_buffers.size() == 1)
-				result.push_constants = members(c, c.get_type(resources.push_constant_buffers.front().base_type_id),
-				                                Layout::std430, q.convention);
-			return result;
+			return results;
 		}
 		catch (const Failure& failure)
 		{

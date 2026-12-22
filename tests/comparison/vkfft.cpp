@@ -54,7 +54,7 @@ namespace
 #undef vkCmdDispatch
 namespace gpu_tests::device
 {
-	auto vkfft(Context ctx, const Plan& plan, std::span<const unsigned> input, unsigned runs, bool inplace)
+	auto vkfft(Context ctx, const Plan& plan, std::span<const unsigned> input, unsigned runs, bool inplace, bool dump)
 		-> Observation
 	{
 		namespace sp = almond::math::spectral;
@@ -80,6 +80,8 @@ namespace gpu_tests::device
 			{
 				vkDestroyFence(device, fence, nullptr);
 			});
+		c.keepShaderCode = dump;
+		c.printMemoryLayout = dump;
 		c.device = &ctx.device;
 		c.queue = &ctx.queue;
 		c.physicalDevice = &ctx.physical;

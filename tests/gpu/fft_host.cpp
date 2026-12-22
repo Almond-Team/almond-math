@@ -1,3 +1,5 @@
+#include <map>
+
 #include "../../examples/fft_chain.hpp"
 #include "almond/math/interop/spirv/inspect.hpp"
 #include "fft_host.hpp"
@@ -14,30 +16,42 @@ namespace gpu_tests::device
 		}
 		static_assert(!elapsed(0, 1, 0, 1) && !elapsed(0, 1, 65, 1) && !elapsed(0, 1, 32, 0));
 		static_assert(elapsed(254, 2, 8, 500) == 2 && elapsed(UINT64_MAX, 0, 64, 1000) == 1);
-		auto checked_pipeline(const Context& ctx, Cleanup& scope, const Path& file, VkPipelineLayout layout, bool local)
-			-> VkPipeline
+		auto checked_module(const Context& ctx, Cleanup& scope, const Path& file, bool local, unsigned lanes = 64)
+			-> VkShaderModule
 		{
 			namespace gpu = almond::math::gpu;
 			using namespace almond::math::interop::spirv;
 			const auto code = read(file);
-			const unsigned count = local ? 3 : 4;
-			for (unsigned binding = 0; binding < count; binding++)
+			// Reuse only an exact, already validated binary of the same interface.
+			// Shader modules and pipelines are still created for every plan.
+			static thread_local std::array<Words, 4> validated;
+			auto& previous = validated[lanes == 256 ? (local ? 2 : 3) : local ? 1 : 0];
+			if (previous != code)
 			{
-				auto r = inspect(code, {Stage::compute, "main", 0, binding, gpu::Resource::storage, Convention::slang});
-				require(r.has_value(), r ? "" : r.error().detail);
-				require(r->buffer_count == count && r->local_size == std::array{64u, 1u, 1u}, "FFT bindings");
-				const auto& push = r->push_constants;
-				require(push && push->size == sizeof(Parameters) && push->members.size() == 24, "FFT push size");
-				for (unsigned i = 0; i < 24; i++)
-					require(push->members[i].bits == 32 && push->members[i].offset == 4uz * i &&
-					            push->members[i].scalar == gpu::Scalar::uint,
-					        "FFT push member");
-				const bool pair = local || binding == 2;
-				const auto format =
-					pair ? gpu::Format{gpu::Layout::std430, 2}.field() : gpu::Format{}.field(gpu::Scalar::uint);
-				const auto block = gpu::record(gpu::Layout::std430, {gpu::array(format, gpu::Layout::std430)});
-				require(compare({gpu::Resource::storage, gpu::Layout::std430, block}, *r).empty(),
-				        "FFT descriptor format");
+				constexpr unsigned count = 4;
+				std::array<Query, count> queries{};
+				for (unsigned i = 0; i < count; ++i)
+					queries[i] = {Stage::compute, "main", 0, i, gpu::Resource::storage, Convention::slang};
+				auto results = inspect_many(code, queries);
+				require(results.has_value(), results ? "" : results.error().detail);
+				for (unsigned binding = 0; binding < count; binding++)
+				{
+					const auto* r = &(*results)[binding];
+					require(r->buffer_count == count && r->local_size == std::array{lanes, 1u, 1u}, "FFT bindings");
+					const auto& push = r->push_constants;
+					require(push && push->size == sizeof(Parameters) && push->members.size() == 24, "FFT push size");
+					for (unsigned i = 0; i < 24; i++)
+						require(push->members[i].bits == 32 && push->members[i].offset == 4uz * i &&
+						            push->members[i].scalar == gpu::Scalar::uint,
+						        "FFT push member");
+					const bool pair = (local && binding < 2) || binding == 2;
+					const auto format =
+						pair ? gpu::Format{gpu::Layout::std430, 2}.field() : gpu::Format{}.field(gpu::Scalar::uint);
+					const auto block = gpu::record(gpu::Layout::std430, {gpu::array(format, gpu::Layout::std430)});
+					require(compare({gpu::Resource::storage, gpu::Layout::std430, block}, *r).empty(),
+					        "FFT descriptor format");
+				}
+				previous = code;
 			}
 			const auto device = ctx.device;
 			VkShaderModuleCreateInfo mod{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, code.size() * 4,
@@ -49,6 +63,11 @@ namespace gpu_tests::device
 				{
 					vkDestroyShaderModule(device, module, nullptr);
 				});
+			return module;
+		}
+		auto pipeline_for(VkDevice device, Cleanup& scope, VkShaderModule module, VkPipelineLayout layout,
+		                  const VkSpecializationInfo* constants = nullptr) -> VkPipeline
+		{
 			VkComputePipelineCreateInfo pc{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
 			pc.layout = layout;
 			pc.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -57,7 +76,7 @@ namespace gpu_tests::device
 			            VK_SHADER_STAGE_COMPUTE_BIT,
 			            module,
 			            "main",
-			            nullptr};
+			            constants};
 			VkPipeline pipeline{};
 			vk(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pc, nullptr, &pipeline));
 			scope.jobs.push_back(
@@ -103,6 +122,11 @@ namespace gpu_tests::device
 		{
 			vkCmdResetQueryPool(cmd, queries, 0, 2);
 			vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, 0);
+		}
+		if (obs.pass_queries)
+		{
+			vkCmdResetQueryPool(cmd, obs.pass_queries, 0, obs.dispatches + 1);
+			vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, obs.pass_queries, 0);
 		}
 		record(cmd);
 		if (queries)
@@ -170,11 +194,20 @@ namespace gpu_tests::device
 				vk(vkGetQueryPoolResults(device, queries, 0, 2, sizeof(stamps), stamps, sizeof(stamps[0]),
 				                         VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
 				t.gpu = elapsed(stamps[0], stamps[1], ctx.bits, ctx.period);
+				if (obs.pass_queries && i >= 3)
+				{
+					std::vector<std::uint64_t> split(obs.dispatches + 1);
+					vk(vkGetQueryPoolResults(device, obs.pass_queries, 0, obs.dispatches + 1,
+					                         split.size() * sizeof(split[0]), split.data(), sizeof(split[0]),
+					                         VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
+					for (unsigned j = 0; j < obs.dispatches; ++j)
+						obs.pass_us[j].push_back(elapsed(split[j], split[j + 1], ctx.bits, ctx.period).value());
+				}
 			}
 		}
 	}
 	auto execute(const Context& ctx, const Path& dir, const Plan& plan, std::span<const unsigned> input, unsigned runs,
-	             bool inplace, bool embedded) -> Observation
+	             bool inplace, bool embedded, BlockMode mode) -> Observation
 	{
 		auto setup = Clock::now();
 		require(runs > 0 && input.size_bytes() == plan.lifetime(Slot::input).bytes, "FFT input size");
@@ -246,9 +279,63 @@ namespace gpu_tests::device
 				vkDestroyPipelineLayout(device, pl, nullptr);
 			});
 		auto compile = Clock::now();
-		const auto local = checked_pipeline(ctx, scope, dir / "fft_blocks.spv", pl, true);
-		const auto transfer = checked_pipeline(ctx, scope, dir / "fft_transfer.spv", pl, false);
+		VkShaderModule narrow{}, wide{}, single{};
+		std::map<std::array<U, 7>, VkPipeline> local;
+		for (auto& pass : plan.passes())
+			if (pass.kernel == Kernel::stockham || pass.kernel == Kernel::short_line)
+			{
+				const auto large = pass.workgroup_size == 256;
+				const bool one = pass.kernel == Kernel::short_line;
+				auto& blocks = one ? single : large ? wide : narrow;
+				if (!blocks)
+					blocks = checked_module(ctx, scope,
+					                        dir / (one   ? "fft_short.spv" :
+					                               large ? "fft_wide.spv" :
+					                                       "fft_blocks.spv"),
+					                        !one, pass.workgroup_size);
+				const auto key = pass.block_constants();
+				if (local.contains(key))
+					continue;
+				std::array<VkSpecializationMapEntry, 7> entries{};
+				for (U i = 0; i < entries.size(); i++)
+					entries[i] = {i, i * 4u, 4};
+				const VkSpecializationInfo constants{static_cast<U>(entries.size()), entries.data(), sizeof(key),
+				                                     key.data()};
+				local.emplace(
+					key, pipeline_for(device, scope, blocks, pl, mode == BlockMode::generic ? nullptr : &constants));
+			}
+		VkShaderModule module{};
+		std::map<Kernel, VkPipeline> transfer;
+		std::array<VkSpecializationMapEntry, 5> transfer_entries{};
+		for (U i = 0; i < transfer_entries.size(); ++i)
+			transfer_entries[i] = {i, i * 4u, 4};
+		for (const auto& pass : plan.passes())
+		{
+			if (pass.kernel == Kernel::stockham || pass.kernel == Kernel::short_line || transfer.contains(pass.kernel))
+				continue;
+			if (!module)
+				module = checked_module(ctx, scope, dir / "fft_transfer.spv", false);
+			const auto key = pass.transfer_constants();
+			const VkSpecializationInfo constants{static_cast<U>(transfer_entries.size()), transfer_entries.data(),
+			                                     sizeof(key), key.data()};
+			transfer.emplace(pass.kernel, pipeline_for(device, scope, module, pl,
+			                                           mode == BlockMode::generic ? nullptr : &constants));
+		}
 		obs.compile_us = micros(compile);
+		if (mode == BlockMode::profile)
+		{
+			require(!embedded && ctx.queries && ctx.bits, "pass timestamps unavailable");
+			VkQueryPoolCreateInfo info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+			info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+			info.queryCount = steps + 1;
+			vk(vkCreateQueryPool(device, &info, nullptr, &obs.pass_queries));
+			scope.jobs.push_back(
+				[device, q = obs.pass_queries]
+				{
+					vkDestroyQueryPool(device, q, nullptr);
+				});
+			obs.pass_us.resize(steps);
+		}
 		obs.dispatches = steps;
 		obs.workspace = plan.workspace_bytes();
 		Buffer source = at(Slot::input), target = at(plan.result().slot), ready = at(Slot::status);
@@ -269,66 +356,70 @@ namespace gpu_tests::device
 			obs.allocations += 3;
 			obs.allocated += source.allocation + target.allocation + ready.allocation;
 		}
-		replay(ctx, scope, obs, setup, source, target, &at(Slot::status), input, runs,
-		       [&](VkCommandBuffer cmd)
-		       {
-				   auto dispatch = [&](const Pass& pass, const Buffer& src, const Buffer& dst, const Buffer& flag)
-				   {
-					   const VkDescriptorBufferInfo* info[]{&src.info, &dst.info, &at(Slot::tables).info, &flag.info};
-					   VkDescriptorSet set{};
-					   vk(vkAllocateDescriptorSets(device, &alloc, &set));
-					   VkWriteDescriptorSet writes[4]{};
-					   for (unsigned j = 0; j < 4; j++)
-						   writes[j] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set,     j,      0, 1,
-						                VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,      nullptr, info[j], nullptr};
-					   vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
-					   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
-					                     pass.kernel == Kernel::stockham ? local : transfer);
-					   vkCmdPushConstants(cmd, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Parameters), &pass.params);
-					   vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set, 0, nullptr);
-					   vkCmdDispatch(cmd, pass.grid[0], pass.grid[1], pass.grid[2]);
-				   };
-				   auto record = [&](const Pass& pass)
-				   {
-					   dispatch(pass, at(pass.bindings[0].slot), at(pass.bindings[1].slot), at(Slot::status));
-				   };
-				   auto transition = [&](const Edge& edge)
-				   {
-					   auto& b = at(edge.slot);
-					   VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
-					                                 nullptr,
-					                                 mask(edge.before),
-					                                 mask(edge.after),
-					                                 VK_QUEUE_FAMILY_IGNORED,
-					                                 VK_QUEUE_FAMILY_IGNORED,
-					                                 b.handle,
-					                                 b.info.offset,
-					                                 edge.bytes};
-					   vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					                        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &barrier, 0,
-					                        nullptr);
-				   };
-				   if (embedded)
-				   {
-					   almond::math::examples::spectrum_chain(plan, record, transition,
-					                                          [&](const Pass& pass, bool before)
-					                                          {
-																  if (before)
-																	  dispatch(pass, source, at(Slot::input), ready);
-																  else
-																	  dispatch(pass, at(plan.result().slot), target,
-																	           at(Slot::status));
-															  });
-				   }
-				   else
-					   for (unsigned index = 0; index < steps; index++)
-					   {
-						   for (auto edge : plan.dependencies())
-							   if (edge.to == index && edge.from != Edge::external)
-								   transition(edge);
-						   record(plan.passes()[index]);
-					   }
-			   });
+		replay(
+			ctx, scope, obs, setup, source, target, &at(Slot::status), input, runs,
+			[&](VkCommandBuffer cmd)
+			{
+				auto dispatch = [&](const Pass& pass, const Buffer& src, const Buffer& dst, const Buffer& flag)
+				{
+					const VkDescriptorBufferInfo* info[]{&src.info, &dst.info, &at(Slot::tables).info, &flag.info};
+					VkDescriptorSet set{};
+					vk(vkAllocateDescriptorSets(device, &alloc, &set));
+					VkWriteDescriptorSet writes[4]{};
+					for (unsigned j = 0; j < 4; j++)
+						writes[j] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set,     j,      0, 1,
+						             VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,      nullptr, info[j], nullptr};
+					vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
+					vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
+					                  (pass.kernel == Kernel::stockham || pass.kernel == Kernel::short_line) ?
+					                      local.at(pass.block_constants()) :
+					                      transfer.at(pass.kernel));
+					vkCmdPushConstants(cmd, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Parameters), &pass.params);
+					vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set, 0, nullptr);
+					vkCmdDispatch(cmd, pass.grid[0], pass.grid[1], pass.grid[2]);
+				};
+				auto record = [&](const Pass& pass)
+				{
+					dispatch(pass, at(pass.bindings[0].slot), at(pass.bindings[1].slot), at(Slot::status));
+				};
+				auto transition = [&](const Edge& edge)
+				{
+					auto& b = at(edge.slot);
+					VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+					                              nullptr,
+					                              mask(edge.before),
+					                              mask(edge.after),
+					                              VK_QUEUE_FAMILY_IGNORED,
+					                              VK_QUEUE_FAMILY_IGNORED,
+					                              b.handle,
+					                              b.info.offset,
+					                              edge.bytes};
+					vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &barrier, 0, nullptr);
+				};
+				if (embedded)
+				{
+					almond::math::examples::spectrum_chain(plan, record, transition,
+					                                       [&](const Pass& pass, bool before)
+					                                       {
+															   if (before)
+																   dispatch(pass, source, at(Slot::input), ready);
+															   else
+																   dispatch(pass, at(plan.result().slot), target,
+																            at(Slot::status));
+														   });
+				}
+				else
+					for (unsigned index = 0; index < steps; index++)
+					{
+						for (auto edge : plan.dependencies())
+							if (edge.to == index && edge.from != Edge::external)
+								transition(edge);
+						record(plan.passes()[index]);
+						if (obs.pass_queries)
+							vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, obs.pass_queries, index + 1);
+					}
+			});
 		if (embedded)
 			for (auto b : {source, target, ready})
 			{
@@ -346,6 +437,7 @@ namespace gpu_tests::device
 			        "modified FFT input");
 		require(!std::memcmp(data(Slot::tables), plan.tables().data(), plan.tables().size_bytes()),
 		        "modified FFT tables");
+		obs.pass_queries = {};
 		return obs;
 	}
 } // namespace gpu_tests::device

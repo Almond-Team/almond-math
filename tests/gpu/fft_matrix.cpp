@@ -9,6 +9,81 @@ namespace gpu_tests
 {
 	namespace matrix
 	{
+		// The discrete-GPU comparison uses VRAM for every bound buffer, including the
+		// phase table. Map a separate staging buffer and copy only outside timestamps.
+		auto resident(device::Context ctx) -> device::Context
+		{
+			using namespace device;
+			const auto d = ctx.device;
+			VkPhysicalDeviceMemoryProperties memory{};
+			vkGetPhysicalDeviceMemoryProperties(ctx.physical, &memory);
+			ctx.allocate = [ctx, d, memory](Cleanup& scope, VkDeviceSize bytes, std::size_t stride, unsigned shift)
+			{
+				auto staging = ctx.allocate(scope, bytes, stride, shift);
+				Buffer b = staging;
+				VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+				info.size = b.total;
+				info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+				             VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+				vk(vkCreateBuffer(d, &info, nullptr, &b.handle));
+				b.info.buffer = b.handle;
+				scope.jobs.emplace_back(
+					[d, h = b.handle]
+					{
+						vkDestroyBuffer(d, h, nullptr);
+					});
+				VkMemoryRequirements req{};
+				vkGetBufferMemoryRequirements(d, b.handle, &req);
+				unsigned index = 0;
+				for (; index < memory.memoryTypeCount; ++index)
+					if ((req.memoryTypeBits & (1u << index)) &&
+					    (memory.memoryTypes[index].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+						break;
+				require(index < memory.memoryTypeCount, "device local allocation");
+				VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, req.size, index};
+				vk(vkAllocateMemory(d, &ai, nullptr, &b.memory));
+				scope.jobs.insert(scope.jobs.end() - 1,
+				                  [d, m = b.memory]
+				                  {
+									  vkFreeMemory(d, m, nullptr);
+								  });
+				vk(vkBindBufferMemory(d, b.handle, b.memory, 0));
+				b.allocation += req.size;
+				b.transfer = [ctx, d, staging, h = b.handle](bool upload)
+				{
+					if (upload)
+						staging.sync(d, true);
+					VkCommandBufferAllocateInfo ci{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, ctx.pool,
+					                               VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+					VkCommandBuffer cmd{};
+					vk(vkAllocateCommandBuffers(d, &ci, &cmd));
+					VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+					begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+					vk(vkBeginCommandBuffer(cmd, &begin));
+					auto barrier = [&](VkAccessFlags from, VkAccessFlags to)
+					{
+						VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, from, to};
+						vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+						                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
+					};
+					barrier(VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT);
+					VkBufferCopy copy{0, 0, staging.total};
+					vkCmdCopyBuffer(cmd, upload ? staging.handle : h, upload ? h : staging.handle, 1, &copy);
+					barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
+					vk(vkEndCommandBuffer(cmd));
+					VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+					submit.commandBufferCount = 1;
+					submit.pCommandBuffers = &cmd;
+					vk(vkQueueSubmit(ctx.queue, 1, &submit, VK_NULL_HANDLE));
+					vk(vkQueueWaitIdle(ctx.queue));
+					vkFreeCommandBuffers(d, ctx.pool, 1, &cmd);
+					if (!upload)
+						staging.sync(d, false);
+				};
+				return b;
+			};
+			return ctx;
+		}
 		using namespace almond::math::gpu::fft;
 		namespace sp = almond::math::spectral;
 		using C = std::complex<double>;
@@ -253,6 +328,126 @@ namespace gpu_tests
 					++cases;
 				}
 			};
+			const bool reverse = mode == "portable-reverse";
+			if (reverse)
+				mode = "portable";
+			if (mode == "portable" || mode == "real-lines")
+				ctx = resident(ctx);
+			if (mode == "vkcode" || mode == "probe" || mode == "portable")
+			{
+				for (auto shape : {Shape{1, 1, 1}, Shape{64, 1, 1}, Shape{4096, 1, 1}, Shape{65536, 1, 1},
+				                   Shape{1048576, 1, 1}, Shape{1920, 1080, 1}, Shape{1009, 769, 1},
+				                   Shape{2048, 2048, 1}, Shape{128, 128, 128}, Shape{1024, 1024, 1}})
+					for (auto opt : {transforms[0], transforms[2], transforms[3]})
+					{
+						Case c{ctx, Scenario{{shape, 1, opt}}};
+						std::cout << "transform\t" << shape[0] << '\t' << shape[1] << '\t' << shape[2] << '\t'
+						          << U(opt.kind) << std::endl;
+						if (mode == "portable")
+						{
+							require(ctx.bits && ctx.queries, "hardware timestamps");
+							auto base = ctx;
+							base.caps.contiguous = 1024;
+							auto narrow = Plan::make(c.scenario.desc, base.caps).value();
+							for (int index = 0; index < 3; ++index)
+							{
+								const auto which = reverse ? 2 - index : index;
+								if (which == 0)
+									c.compare(device::vkfft(ctx, c.plan, c.input, 18, false), "glslang", "vkfft");
+								else if (which == 1)
+									c.compare(
+										device::execute(base, s.root / "precise-column" / "ir", narrow, c.input, 18),
+										"narrow");
+								else
+									c.compare(
+										device::execute(ctx, s.root / "precise-column" / "ir", c.plan, c.input, 18),
+										"ir");
+							}
+						}
+						else if (mode == "vkcode")
+							c.compare(device::vkfft(ctx, c.plan, c.input, 1, false, true), "glslang", "vkfft");
+						else
+							c.compare(device::execute(ctx, s.root / "precise-column" / "ir", c.plan, c.input, 10),
+							          "ir");
+					}
+				return;
+			}
+			if (mode == "real-lines")
+			{
+				for (auto n : {2048u, 3072u, 3840u, 4096u, 8192u, 16384u, 65536u})
+					for (auto opt : {transforms[2], transforms[3]})
+						for (std::string_view variant : {"glslang", "full", "unsplit", "ir"})
+						{
+							if (variant == "unsplit" && (n / 2 > ctx.caps.contiguous || ctx.caps.group_width < 256))
+								continue;
+							Scenario row{{{n, 1, 1}, 1, opt}};
+							row.desc.compact_real = variant != "full";
+							row.desc.balanced = variant != "unsplit";
+							Case c{ctx, row};
+							if (variant == "glslang")
+								c.compare(device::vkfft(ctx, c.plan, c.input, 18, false), variant, "vkfft");
+							else
+								c.compare(device::execute(ctx, s.root / "precise-column" / "ir", c.plan, c.input, 18),
+								          variant);
+						}
+				return;
+			}
+			if (mode == "real")
+			{
+				for (auto shape : {Shape{8, 3, 1}, Shape{9, 3, 3}, Shape{10, 7, 2}, Shape{65, 17, 1},
+				                   Shape{128, 128, 128}, Shape{1009, 769, 1}, Shape{1920, 1080, 1}})
+					for (auto opt : {transforms[2], transforms[3]})
+						for (bool compact : {false, true})
+						{
+							Scenario input{{shape, shape[2] == 2 ? 3u : 1u, opt}};
+							input.desc.compact_real = compact;
+							Case c{ctx, input};
+							require((std::ranges::find(c.plan.passes(), Kernel::real_rows, &Pass::kernel) !=
+							         c.plan.passes().end()) == compact,
+							        "real row plan");
+							auto obs = device::execute(ctx, s.root / "precise-column" / "ir", c.plan, c.input, 9);
+							c.compare(obs, compact ? "paired-rows" : "full-rows");
+						}
+				return;
+			}
+			if (mode == "tiles")
+			{
+				for (auto shape : {Shape{6, 5, 7}, Shape{48, 13, 1}, Shape{36, 45, 1}, Shape{128, 5, 1},
+				                   Shape{49, 17, 1}, Shape{729, 1, 1}, Shape{2048, 1, 1}, Shape{1009, 3, 1},
+				                   Shape{1920, 3, 1}, Shape{65, 17, 1}, Shape{257, 1, 1}})
+					for (auto opt : {transforms[0], transforms[1]})
+					{
+						Case c{ctx, Scenario{{shape, 3, opt}}};
+						for (auto path : {device::BlockMode::specialized, device::BlockMode::generic})
+						{
+							auto obs = device::execute(ctx, s.root / "precise-column" / "ir", c.plan, c.input, 1, false,
+							                           false, path);
+							c.compare(obs, path == device::BlockMode::specialized ? "specialized" : "generic");
+						}
+					}
+				return;
+			}
+			if (mode == "profile")
+			{
+				for (auto shape : {Shape{1048576, 1, 1}, Shape{1920, 1080, 1}, Shape{1009, 769, 1},
+				                   Shape{2048, 2048, 1}, Shape{128, 128, 128}, Shape{1024, 1024, 1}})
+				{
+					Case c{ctx, Scenario{{shape, 1, transforms[0]}}};
+					auto obs = device::execute(ctx, s.root / "precise-column" / "ir", c.plan, c.input, 12, false, false,
+					                           device::BlockMode::profile);
+					c.compare(obs, "ir");
+					for (std::size_t j = 0; j < obs.pass_us.size(); ++j)
+					{
+						auto& times = obs.pass_us[j];
+						std::ranges::sort(times);
+						const auto& p = c.plan.passes()[j].params;
+						std::cout << "stage\t" << shape[0] << '\t' << shape[1] << '\t' << shape[2] << '\t' << j << '\t'
+						          << p.op << '\t' << p.length << '\t' << p.radix << '\t' << p.stride << '\t' << p.groups
+						          << '\t' << times.at(4) << std::endl;
+					}
+				}
+				return;
+			}
 			if (mode == "edge")
 			{
 				for (auto n : {1u, 65536u, 65537u, 1048576u})

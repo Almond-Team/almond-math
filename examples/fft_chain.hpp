@@ -4,7 +4,7 @@
 #include "almond/math/gpu/fft.hpp"
 namespace almond::math::examples
 {
-	/// The example accepts a dense, unscaled forward C2C plan. Both application
+	/// The example accepts a dense, unscaled forward C2C plan with fuse_io=false. Both application
 	/// passes reuse its store pipeline with a new source, destination and gain.
 	template <class Record, class Transition, class AppPass>
 	void spectrum_chain(const gpu::fft::Plan& plan, Record record, Transition transition, AppPass app)

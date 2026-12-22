@@ -57,6 +57,9 @@ namespace almond::math::interop::spirv
 	{
 		std::string path, property, expected, actual;
 	};
+	/// Validate and parse the module once. Results follow query order or report the first failure.
+	[[nodiscard]] auto inspect_many(std::span<const std::uint32_t> words, std::span<const Query> queries)
+		-> std::expected<std::vector<Inspection>, Failure>;
 	[[nodiscard]] auto inspect(std::span<const std::uint32_t> words, const Query& query)
 		-> std::expected<Inspection, Failure>;
 	[[nodiscard]] auto compare(const gpu::Block& expected, const Inspection& actual) -> std::vector<Difference>;

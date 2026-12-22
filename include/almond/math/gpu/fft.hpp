@@ -16,6 +16,10 @@ namespace almond::math::gpu::fft
 		spectral::Options transform{};
 		bool trusted_half{}, transpose{}, balanced{true}, fuse_phase{true};
 		float tolerance{0};
+		/// Pair adjacent real rows within a transform and carry only the half spectrum across axes.
+		bool compact_real{true};
+		/// Keep pack and store separate when an application wants to reuse these passes.
+		bool fuse_io{true};
 	};
 	struct Limits
 	{
@@ -50,7 +54,10 @@ namespace almond::math::gpu::fft
 		multiply,
 		extract,
 		transpose,
-		store
+		store,
+		real_rows,
+		identity,
+		short_line
 	};
 	enum class Access : U
 	{
@@ -101,6 +108,24 @@ namespace almond::math::gpu::fft
 		std::array<Use, 4> bindings;
 		Parameters params;
 		U workgroup_size{64};
+
+		/// IDs 0..4 for fft_transfer. Shape and real packing are invariant across an axis sequence.
+		[[nodiscard]] constexpr auto transfer_constants() const noexcept -> std::array<U, 5>
+		{
+			return {params.op, params.x, params.y, params.z, params.flags & (3u | 8u | 128u | 4096u)};
+		}
+		/// Optional uint32 specialization constants for Stockham and short_line, IDs 0..6.
+		/// Pipeline cache keys must include the complete tuple. Tables remain per dispatch.
+		[[nodiscard]] constexpr auto block_constants() const noexcept -> std::array<U, 7>
+		{
+			return {params.length,
+			        params.radix,
+			        params.previous,
+			        params.stride,
+			        kernel == Kernel::short_line ? params.flags : params.flags & (112u | 0xf00u),
+			        params.aux,
+			        params.reserved};
+		}
 	};
 	struct Schedule;
 	class Plan

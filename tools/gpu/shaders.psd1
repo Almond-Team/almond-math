@@ -3,7 +3,9 @@
     Modules = @('types','numeric','differentiation','coefficients','polynomial','interpolation','quadrature','linalg','transforms','camera','color','packing','geometry','sampling','probability','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning','philox','sobol','categorical','distributions','statistics','geometric_sampling','mis','harmonics','harmonic_rotation','harmonic_filter','polarization','psh','fft_local','fft_dispatch','markov','fields')
     Variants = @('precise-column','precise-row','fast-column')
     Programs = @(
+        @{ Name='fft_short'; File='shaders/slang/fft/fft_short.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='fft_transfer'; File='shaders/slang/fft/fft_transfer.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='fft_wide'; File='shaders/slang/fft/fft_blocks.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('FFT_WIDE=1') }
         @{ Name='fft_blocks'; File='shaders/slang/fft/fft_blocks.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='fft_local'; File='tests/gpu/shaders/fft_local.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='fft_exchange'; File='tests/gpu/shaders/fft_exchange.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
