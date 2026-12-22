@@ -43,6 +43,27 @@ namespace almond::math::interpolation
 	public:
 		using Vector = linalg::Vec<T, N, Frame>;
 		using Sample = std::array<Vector, 3>;
+		/// The convex hull property requires positive rational weights.
+		[[nodiscard]] auto control_bounds() const -> Result<std::array<Vector, 2>>
+		{
+			std::array<Vector, 2> box{};
+			for (const auto& p : controls_)
+			{
+				if (!(p[N] > 0))
+					return std::unexpected(NumericError::unavailable);
+				for (std::size_t j = 0; j < N; ++j)
+				{
+					auto x = p[j] / p[N];
+					if (!std::isfinite(x))
+						return std::unexpected(NumericError::out_of_range);
+					if (&p == &controls_.front())
+						box[0][j] = box[1][j] = x;
+					box[0][j] = std::min(box[0][j], x);
+					box[1][j] = std::max(box[1][j], x);
+				}
+			}
+			return box;
+		}
 		[[nodiscard]] auto lower() const noexcept -> T
 		{
 			return knots_[degree_];

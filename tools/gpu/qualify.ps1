@@ -1,6 +1,7 @@
 #Requires -Version 7.2
 [CmdletBinding()]
-param([string]$Almond='almond',[string]$Uuid,[switch]$Validation,[switch]$SdkLayersOnly)
+param([string]$Almond='almond',[string]$Uuid,[switch]$Validation,[switch]$SdkLayersOnly,
+      [ValidateRange(1,64)][int]$Jobs)
 $ErrorActionPreference='Stop'
 if ($SdkLayersOnly -and !$Validation) {throw 'Use -SdkLayersOnly with -Validation'}
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
@@ -21,11 +22,32 @@ try {
         if (($pass -eq 'warm' -and $build.Compiled) -or ($pass -eq 'cold' -and $build.Hits)) {throw 'Cache check failed'}
         foreach ($profile in 'debug-gpu','release-gpu') {
             $log="build/gpu/reports/$pass-$profile.json"
-            & $Almond build project --target almond-math-gpu-tests --profile $profile --offline --format json > $log
+            if ($Jobs) {
+                & $Almond project generate --profile $profile --offline --format json > $log
+                if ($LASTEXITCODE) {throw "Almond generation failed. See $work/$log"}
+                $stage=(Resolve-Path "build/almond/xmake/profile-$profile").Path
+                $config=$env:XMAKE_CONFIGDIR
+                $globalDir=$env:XMAKE_GLOBALDIR
+                Push-Location $stage
+                try {
+                    $env:XMAKE_CONFIGDIR=Join-Path $stage 'xmake-config'
+                    $env:XMAKE_GLOBALDIR=Join-Path $work 'build/xmake-global'
+                    xmake build -P $stage -y -j $Jobs almond-math-gpu-tests > "$work/$log.build"
+                } finally {
+                    $env:XMAKE_CONFIGDIR=$config
+                    $env:XMAKE_GLOBALDIR=$globalDir
+                    Pop-Location
+                }
+            } else {
+                & $Almond build project --target almond-math-gpu-tests --profile $profile --offline --format json > $log
+            }
             if ($LASTEXITCODE) {throw "Almond Build failed. See $work/$log"}
             & ./tools/gpu/test.ps1 -Package $build.Path -Profile $profile -Uuid $Uuid
             $latest=Get-ChildItem "build/gpu/reports/$profile-*.json" | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
             $evidence=Get-Content -Raw -LiteralPath $latest.FullName | ConvertFrom-Json
+            if (!$evidence.coverage.splats.complete -or $evidence.splats.passes -ne 64) {
+                throw "Incomplete GS qualification $profile"
+            }
             if ($evidence.result -ne 'hardware' -or !$evidence.coverage.foundations.complete -or
                 $evidence.foundations.requests -ne 36 -or $evidence.foundations.inputs -ne 660) {
                 throw "Incomplete numerical qualification $profile"

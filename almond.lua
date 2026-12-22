@@ -4,6 +4,7 @@ workspace "almond-math"
     cppstd(23)
     defaultprofile "debug"
     options {
+        gs_examples = false,
         ffi = false, tests = false, benchmarks = false, eigen = false, fractal_consumers = false, fractal_examples = false,
         spirv = false, vulkan = false, gpu_tests = false, spectral_compare = false, vkfft_compare = false,
         batch_lab = false, batch_highway = false, batch_xsimd = false, ad_compare = false,
@@ -35,6 +36,10 @@ profile "release-fractals"
 profile "release-fractal-examples"
     mode "release"
     profilesettings { options = { fractal_examples = true, vulkan = true, multiprecision = true } }
+
+profile "release-gs-examples"
+    mode "release"
+    profilesettings { options = { gs_examples = true, vulkan = true } }
 
 profile "debug-gpu"
     mode "debug"
@@ -134,6 +139,7 @@ local function cpu_headers()
         "include/almond/math/numbers.hpp", "include/almond/math/numbers/**/*.hpp",
         "include/almond/math/dynamics.hpp", "include/almond/math/dynamics/**/*.hpp",
         "include/almond/math/fractals.hpp", "include/almond/math/fractals/**/*.hpp",
+        "include/almond/math/gs.hpp", "include/almond/math/gs/**/*.hpp",
         "include/almond/math/calculus.hpp", "include/almond/math/calculus/**/*.hpp",
         "include/almond/math/polynomial.hpp", "include/almond/math/polynomial/**/*.hpp",
         "include/almond/math/roots.hpp", "include/almond/math/roots/**/*.hpp",
@@ -299,6 +305,7 @@ project "almond-math-batch"
     }
     files { "src/batch.cpp", "src/batch_actions.cpp", "src/batch_sampling.cpp", "src/batch_skinning.cpp", "src/batch_rsqrt.cpp", "src/batch_rsqrt_avx.cpp" }
     files { "src/batch_philox.cpp" }
+    files { "src/batch_splats.cpp" }
     headers { "include/almond/math/batch.hpp", "include/almond/math/batch/**/*.hpp" }
     publicincludedirs { "include" }
 
@@ -361,6 +368,26 @@ project "almond-math-gpu-tests"
             external_includes = { pathjoin(sdk, "Include/glslang/Include") },
         }
     end
+
+local function gs_example(name)
+    project("almond-math-gs-" .. name)
+    kind "executable"
+    targetwhen { options = { gs_examples = true } }
+    files { "examples/gs/window.cpp", "examples/gs/" .. name .. ".cpp" }
+    targetdeps { "almond-math-batch" }
+    syslinks { "user32", "gdi32" }
+    if name == "viewer" or name == "dynamic" then
+        files { "examples/gs/gpu.cpp" }
+        targetdeps { "almond-math-vulkan" }
+        sdk_paths(true)
+        syslinks { "vulkan-1" }
+    end
+end
+gs_example("procedural")
+gs_example("viewer")
+gs_example("editor")
+gs_example("directional")
+gs_example("dynamic")
 
 local function fractal_example(name)
     project(name)
@@ -664,6 +691,20 @@ project "almond-math-domain-tests"
         "tests/batch_numeric.cpp",
         "tests/batch_sampling.cpp",
         "tests/domain_tests.cpp",
+        "tests/gs/baseline.cpp",
+        "tests/gs/motion_ad.cpp",
+        "tests/gs/appearance_ad.cpp",
+        "tests/gs/batch.cpp",
+        "tests/gs/projection_ad.cpp",
+        "tests/gs/graph.cpp",
+        "tests/gs/temporal.cpp",
+        "tests/gs/processing.cpp",
+        "tests/gs/conditional_ad.cpp",
+        "tests/gs/motion.cpp",
+        "tests/gs/appearance.cpp",
+        "tests/gs/conditional.cpp",
+        "tests/gs/editing.cpp",
+        "tests/gs/projection.cpp",
         "tests/gpu_layout.cpp",
     }
     targetdeps {
@@ -763,6 +804,7 @@ project "almond-math-google-benchmarks"
         "benchmarks/google_main.cpp",
         "benchmarks/graph_scene.cpp",
         "benchmarks/fractals/orbit_google.cpp",
+        "benchmarks/gs/activation_google.cpp",
         "benchmarks/fractals/graph.cpp",
         "benchmarks/fractals/batch.cpp",
         "benchmarks/fractals/algebra.cpp",
@@ -823,6 +865,7 @@ project "almond-math-catch2-benchmarks"
     targetwhen { options = { benchmarks = true } }
     files { "benchmarks/core_catch2.cpp", "benchmarks/matrix_action.cpp", "benchmarks/algebra_catch2.cpp" }
     files { "benchmarks/fractals/orbit_catch2.cpp" }
+    files { "benchmarks/gs/activation_catch2.cpp" }
     files { "benchmarks/geometry_catch2.cpp" }
     files { "benchmarks/numerical_cost_catch2.cpp" }
     files { "benchmarks/spectral/fourier_catch2.cpp", "benchmarks/spectral/sampling_catch2.cpp" }

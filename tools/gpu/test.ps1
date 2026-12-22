@@ -145,6 +145,17 @@ if ($status -eq 'hardware') {
     }
 }
 $coverage.fractals=@{complete=($null -ne $fractals)}
+$splats=$null
+$splatError=$null
+if ($status -eq 'hardware') {
+    try {
+        $splats=& "$PSScriptRoot/check-splats.ps1" -Lines $lines -Programs $shaders -Package $Package -ManifestHash $manifestHash
+    } catch {
+        $splatError=$_.Exception.Message
+        $status='incomplete'
+    }
+}
+$coverage.splats=@{complete=($null -ne $splats)}
 if ($status -eq 'hardware') {
     try {
         $algebra=& "$PSScriptRoot/check-algebra.ps1" -Lines $lines -Programs $shaders -Package $Package -ManifestHash $manifestHash -Device $device
@@ -185,6 +196,7 @@ if ($MeasureXYZ -and !$rc -and $offlinePassed) {
     }
 }
 $report=[ordered]@{
+    splats=$splats; splatError=$splatError
     fractals=$fractals; fractalError=$fractalError
     foundations=$foundations; foundationError=$foundationError
     algebra=$algebra; algebraError=$algebraError
@@ -207,4 +219,4 @@ $report=[ordered]@{
 }
 $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$base.json"
 Write-Host "$status $($report.cases) cases $base.json"
-if ($rc -or $status -eq 'incomplete') { throw "$status $foundationError $algebraError $diffError $xyzError $fractalError $errors $($report.failures)" }
+if ($rc -or $status -eq 'incomplete') { throw "$status $foundationError $algebraError $diffError $xyzError $fractalError $splatError $errors $($report.failures)" }

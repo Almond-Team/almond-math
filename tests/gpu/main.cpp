@@ -3,6 +3,10 @@
 
 #include "fractal_cases.hpp"
 #include "suite.hpp"
+namespace gpu_tests
+{
+	void splat_cases(Suite&);
+}
 #ifdef ALMOND_TEST_VKFFT
 #include "../comparison/providers.hpp"
 namespace gpu_tests
@@ -21,7 +25,7 @@ auto main(int argc, char** argv) -> int
 #ifdef ALMOND_TEST_VKFFT
 		std::string_view fft;
 #endif
-		bool cov = false, xyz = false, sh = false, fractals = false;
+		bool cov = false, xyz = false, sh = false, fractals = false, splats = false;
 		bool validation = false, inject = false, timestamps = true, offline = false, external = false, measure = false;
 		for (int i = 2; i < argc; ++i)
 		{
@@ -52,9 +56,13 @@ auto main(int argc, char** argv) -> int
 				fractals = true;
 			else if (arg == "--measure-sh")
 				sh = true;
+			else if (arg == "--splats")
+				splats = true;
 			else
 				require(false, "unknown argument");
 		}
+		require(!splats || !(cov || xyz || sh || fractals || measure || external || offline || inject),
+		        "incompatible GS arguments");
 		require(!fractals || !(cov || xyz || sh || measure || external || offline || inject),
 		        "incompatible orbit measurements");
 		require(!(cov || sh || xyz) ||
@@ -133,6 +141,13 @@ auto main(int argc, char** argv) -> int
 			measurements(suite);
 			host.finish();
 			std::cout << "completed\tmeasurements\n";
+			return 0;
+		}
+		splat_cases(suite);
+		if (splats)
+		{
+			host.finish();
+			std::cout << "completed\tsplats\n";
 			return 0;
 		}
 		transfer_cases(suite);

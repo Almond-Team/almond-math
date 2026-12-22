@@ -1,0 +1,148 @@
+{
+  "date": "2026-12-22T22:26:28+03:00",
+  "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "google": "v1.10.0",
+  "catch": "3.16.1",
+  "sources": [
+    {
+      "file": ".\\benchmarks\\gs\\operations.hpp",
+      "sha256": "45B84DB07D535655D748479D459C11F64921D19D7F2D217DB807B3EC8559CAFE"
+    },
+    {
+      "file": ".\\benchmarks\\gs\\activation_google.cpp",
+      "sha256": "58FA7977CF8403DE3E291DDD6243F2AEA995C733D3061AB121860C627E15A7F3"
+    },
+    {
+      "file": ".\\benchmarks\\gs\\activation_catch2.cpp",
+      "sha256": "F54A49AD4D6939F73FDCB8D7756603A3C4E3AB7DB7356EAC731B112442D51624"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\appearance_derivatives.hpp",
+      "sha256": "0D57A366388AE1B5F6B87993FC1F6F680970156FB0F569F0C95B871BED70AC7F"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\appearance.hpp",
+      "sha256": "ACCFBC5E245AF733EFFE6371C411453303A664EAA9501BA8450E375E0D49EF5F"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\composition.hpp",
+      "sha256": "9BE05F5C7BD7BCBA099F435D492562021565E6A2533966624AE513E8CB1F85C0"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\conditional_ad.hpp",
+      "sha256": "E7D1A1622DF12C63FA5938115AE8C5A5013F019CEAF5FF992E41F3434FAAD33F"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\conditional_model.hpp",
+      "sha256": "7B2302DCB5B102A954AC153C7987567B6A82B53E302DAE7FCFECF1171CEA45F9"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\conditional_spatial.hpp",
+      "sha256": "FA31102F3BFA51E51519A3B664836A4EF4C1CD2090114F6BCC714FDCBCA9FD18"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\conditional.hpp",
+      "sha256": "6F05C8CE5C784FFFC0B950A0F478474296E9FEACEBB520DFE9CED6697324597C"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\conic.hpp",
+      "sha256": "25B32FE6900410AF7D58AAD9137CCECB23F1258B591F989EDAF4A50E721D1CD6"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\coverage_derivatives.hpp",
+      "sha256": "3C1BC20FC40294CB27F354212C2E100CC83B127FF3FEE1A2E8F8BA3A9A42A62F"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\depth.hpp",
+      "sha256": "2505FE3AAF9472F181615B7322F67FFBEB789E771926BCB287826CC4BDAAB987"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\editing.hpp",
+      "sha256": "D2323A5DAC08CC2407DC8E21F1F449BF001B49A70D37B68C6F1788BB9913C7E1"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\exposure.hpp",
+      "sha256": "CBD341E8A910E242B772C86851C88E4F6B0349D700B57EE1725EDBC910467069"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\filtering.hpp",
+      "sha256": "641A3C6B7A55D386D6263D8434383BA160EAEC1B66C89556FDD33BD5A0CAC52B"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\geometry.hpp",
+      "sha256": "36C815D893EE8BAF8B6307ECB6FF0D00BEF0EEFA11C7EE800B591E975CF28583"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\graph.hpp",
+      "sha256": "97998C04528B8D735659A226F65014A409EF45602883DEECF081BF7FED756F69"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\motion_derivatives.hpp",
+      "sha256": "EEFD4E9684BB6AEB611A5A471CB230CA1A51792EE961C092A4DB5BE907429696"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\motion.hpp",
+      "sha256": "2BB30478CAB95A9503B2440AEAAA7EBA94A3BA60E23ED8C3B48F978368F5DD35"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\parameter_derivatives.hpp",
+      "sha256": "D9D42AD04A20AEBC5DEA22612E000C9DCD177D4851863B9FC47758FA1786554D"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\parameters.hpp",
+      "sha256": "37D244829955C3D49B01494849319010C72EFBD1748DCC5875190ACAFC1F33B6"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\processing.hpp",
+      "sha256": "854FC0DA77C60CC46C1EA697F678D9AF3D7EAB619C41B618D52144D26F3DF0A7"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\projection_derivatives.hpp",
+      "sha256": "DFA215E7EE98F7A628C6262A086982EF7BD22915C7F051840F22206B4F16A620"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\projection.hpp",
+      "sha256": "84EAC75B5222FD0F34770C43EBC5E057B44E7934FA2E69BF5DAD07A0D64C4ECA"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\ray.hpp",
+      "sha256": "270B7392E8641AB31B18753E3C11182DDAB9F0E10CCF7086EBE1CBCE1EC72123"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\refinement.hpp",
+      "sha256": "4988DE4F02279633284A3EB6C59039A2F4E3F3B2B048B87116475BC825F9BA7B"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\surfel_derivatives.hpp",
+      "sha256": "466CF6AF4A1714E645C0AEDC7F77492D6C4315D27A5CB3B29B176D2F93BE5FA7"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\surfel.hpp",
+      "sha256": "461484219A1F27039BDBC97C5BE881D7DAF904AB0525AAE83C664EAC8905A3BA"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\views.hpp",
+      "sha256": "EADECDECAADF24B578BD7C241B615798FEBCE975F651DA17173A7ABCD04DD117"
+    },
+    {
+      "file": ".\\include\\almond\\math\\gs\\visibility.hpp",
+      "sha256": "E12A7E6ECE6450FAEFAC80CA714677BCB508E3EE3CC112C3503720BFBE4670BF"
+    },
+    {
+      "file": ".\\include\\almond\\math\\probability\\gaussian_conditioning.hpp",
+      "sha256": "786897C3F3C19D8ADFCDBDE5A4DFBA48AB9E33285C1AA0678F7FC5A3C567AE86"
+    },
+    {
+      "file": ".\\include\\almond\\math\\probability\\gaussian_products.hpp",
+      "sha256": "1D240949A9C87AE620711C0B1B2E813582756CC67F854FA0BEFC0B4339497B84"
+    },
+    {
+      "file": ".\\include\\almond\\math\\probability\\gaussian.hpp",
+      "sha256": "3BA23CECEBC00EC139D2E78D89B229ADECD8B8B6E3FCDCF269030EEA32C8C135"
+    },
+    {
+      "file": ".\\include\\almond\\math\\spectral\\sh\\temporal.hpp",
+      "sha256": "81C42CBA0059FCBEEE6DFE0557D41F486A3343CA47A7A36BEA62010BEDDE3B90"
+    }
+  ]
+}

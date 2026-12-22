@@ -43,10 +43,39 @@ namespace
 	}
 } // namespace
 
+auto gs_baseline_tests() -> bool;
+auto gs_motion_ad_tests() -> bool;
+auto gs_appearance_ad_tests() -> bool;
+auto gs_batch_tests() -> bool;
+auto gs_projection_ad_tests() -> bool;
+auto gs_graph_tests() -> bool;
+auto gs_temporal_tests() -> bool;
+auto gs_processing_tests() -> bool;
+auto gs_conditional_ad_tests() -> bool;
+auto gs_motion_tests() -> bool;
+auto gs_appearance_tests() -> bool;
+auto gs_conditional_tests() -> bool;
+auto gs_editing_tests() -> bool;
+auto gs_projection_tests() -> bool;
+
 auto main() -> int
 {
 	using namespace almond::math::tests;
 	return run_cases({
+		{gs_baseline_tests, "GS reference and activation checks failed.\n"},
+		{gs_motion_ad_tests, "GS motion_ad checks failed.\n"},
+		{gs_appearance_ad_tests, "GS appearance_ad checks failed.\n"},
+		{gs_batch_tests, "GS batch checks failed.\n"},
+		{gs_projection_ad_tests, "GS projection_ad checks failed.\n"},
+		{gs_graph_tests, "GS graph checks failed.\n"},
+		{gs_temporal_tests, "GS temporal checks failed.\n"},
+		{gs_processing_tests, "GS processing checks failed.\n"},
+		{gs_conditional_ad_tests, "GS conditional_ad checks failed.\n"},
+		{gs_motion_tests, "GS motion checks failed.\n"},
+		{gs_appearance_tests, "GS appearance checks failed.\n"},
+		{gs_conditional_tests, "GS conditional checks failed.\n"},
+		{gs_editing_tests, "GS editing checks failed.\n"},
+		{gs_projection_tests, "GS projection checks failed.\n"},
 #ifdef ALMOND_TEST_POCKETFFT
 		{pocketfft_control, "Independent FFT reference failed.\n"},
 #endif

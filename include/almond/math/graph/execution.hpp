@@ -47,7 +47,7 @@ namespace almond::math::graph
 				return std::unexpected(valid.error());
 			if (!cache_[port.node.index].published)
 				return std::unexpected(Failure{Error::unbound, port.node});
-			return std::cref(values_[port.node.index].get<T>());
+			return std::cref(values_[port.node.index].template get<T>());
 		}
 		template <class T>
 		auto read_ref(Port<T>) const&& -> std::expected<std::reference_wrapper<const T>, Failure> = delete;
@@ -66,7 +66,7 @@ namespace almond::math::graph
 				return std::unexpected(valid.error());
 			if (auto ok = run(std::array{port.node}); !ok)
 				return std::unexpected(ok.error());
-			return values_[port.node.index].get<T>();
+			return values_[port.node.index].template get<T>();
 		}
 
 	private:

@@ -1,8 +1,14 @@
 @{
     Api = '1.1'
-    Modules = @('types','numeric','differentiation','coefficients','polynomial','interpolation','quadrature','linalg','transforms','camera','color','packing','geometry','sampling','probability','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning','philox','sobol','categorical','distributions','statistics','geometric_sampling','mis','harmonics','harmonic_rotation','harmonic_filter','polarization','psh','fft_local','fft_dispatch','markov','fields','fractal_complex','fractal_orbits','fractal_projection','fractal_algebra','fractal_spatial','fractal_flame','fractal_zoom','fractal_sparse')
+    Modules = @('types','numeric','differentiation','coefficients','polynomial','interpolation','quadrature','linalg','transforms','camera','color','packing','geometry','sampling','probability','ga/ega3','ga/pga3','ga/cga3','algebra_types','algebra_tensor','algebra_groups','pose','skinning','philox','sobol','categorical','distributions','statistics','geometric_sampling','mis','harmonics','harmonic_rotation','harmonic_filter','polarization','psh','fft_local','fft_dispatch','markov','fields','fractal_complex','fractal_orbits','fractal_projection','fractal_algebra','fractal_spatial','fractal_flame','fractal_zoom','fractal_sparse','gaussian','gaussian_conditioning','gs/records','gs/motion','gs/projection','gs/appearance')
     Variants = @('precise-column','precise-row','fast-column')
     Programs = @(
+        @{ Name='splat_diff'; File='tests/gpu/shaders/splat_diff.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='splat_viewer'; File='examples/gs/viewer.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='splat_sample'; File='shaders/slang/gs/sample.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='splat_view'; File='shaders/slang/gs/view.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
+        @{ Name='splat_layout'; File='tests/gpu/shaders/splat_layout.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column','precise-row') }
+        @{ Name='splat_local'; File='tests/gpu/shaders/splat_local.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column','fast-column') }
         @{ Name='fractal_sparse'; File='shaders/slang/fractals/sparse.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='fractal_zoom'; File='shaders/slang/fractals/zoom.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column') }
         @{ Name='fractal_flame32'; File='shaders/slang/fractals/flame.slang'; Stage='compute'; Entry='main'; Variants=@('precise-column'); Defines=@('BLOCK_SIZE=32') }

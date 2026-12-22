@@ -1,0 +1,152 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<Catch2TestRun name="almond-math-catch2-benchmarks.exe" rng-seed="18259" xml-format-version="3" catch2-version="3.16.1" filters="[gs]">
+  <TestCase name="Gaussian splatting operations" tags="[gs]" filename="..\..\..\..\benchmarks\gs\activation_catch2.cpp" line="6">
+    <BenchmarkResults name="GS_Activation" samples="30" resamples="2000" iterations="389" clockResolution="15.6015" estimatedDuration="466800">
+      <!-- All values in nano seconds -->
+      <mean value="37.5167" lowerBound="36.1457" upperBound="39.0334" ci="0.95" />
+      <standardDeviation value="4.01413" lowerBound="3.48943" upperBound="4.9341" ci="0.95" />
+      <outliers variance="0.583622" lowMild="0" lowSevere="0" highMild="0" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_PrincipalAxes" samples="30" resamples="2000" iterations="85" clockResolution="15.6015" estimatedDuration="469200">
+      <!-- All values in nano seconds -->
+      <mean value="334.008" lowerBound="331.341" upperBound="340.949" ci="0.95" />
+      <standardDeviation value="10.207" lowerBound="0.502206" upperBound="16.7971" ci="0.95" />
+      <outliers variance="0.0944228" lowMild="0" lowSevere="5" highMild="0" highSevere="3" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_IntersectDisk" samples="30" resamples="2000" iterations="112" clockResolution="15.6015" estimatedDuration="470400">
+      <!-- All values in nano seconds -->
+      <mean value="141.881" lowerBound="137.774" upperBound="149.381" ci="0.95" />
+      <standardDeviation value="15.1384" lowerBound="9.39383" upperBound="23.9321" ci="0.95" />
+      <outliers variance="0.58353" lowMild="0" lowSevere="0" highMild="0" highSevere="6" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_IntegrateRay" samples="30" resamples="2000" iterations="101" clockResolution="15.6015" estimatedDuration="469650">
+      <!-- All values in nano seconds -->
+      <mean value="162.449" lowerBound="156.772" upperBound="169.644" ci="0.95" />
+      <standardDeviation value="18.5818" lowerBound="14.3181" upperBound="28.0019" ci="0.95" />
+      <outliers variance="0.617366" lowMild="0" lowSevere="0" highMild="1" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_EWA" samples="30" resamples="2000" iterations="191" clockResolution="15.6015" estimatedDuration="469860">
+      <!-- All values in nano seconds -->
+      <mean value="82.2024" lowerBound="78.3106" upperBound="87.1588" ci="0.95" />
+      <standardDeviation value="12.0638" lowerBound="9.81518" upperBound="14.4506" ci="0.95" />
+      <outliers variance="0.720329" lowMild="0" lowSevere="0" highMild="0" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_SigmaDistortion" samples="30" resamples="2000" iterations="227" clockResolution="15.6015" estimatedDuration="463080">
+      <!-- All values in nano seconds -->
+      <mean value="58.9457" lowerBound="58.5198" upperBound="61.0015" ci="0.95" />
+      <standardDeviation value="2.20831" lowerBound="0.132159" upperBound="4.59102" ci="0.95" />
+      <outliers variance="0.156359" lowMild="0" lowSevere="0" highMild="0" highSevere="5" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_FilterMinimum" samples="30" resamples="2000" iterations="321" clockResolution="15.6015" estimatedDuration="462240">
+      <!-- All values in nano seconds -->
+      <mean value="47.6968" lowerBound="47.0114" upperBound="49.5244" ci="0.95" />
+      <standardDeviation value="2.95593" lowerBound="1.44579" upperBound="5.88125" ci="0.95" />
+      <outliers variance="0.318266" lowMild="0" lowSevere="0" highMild="1" highSevere="6" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_FilterDilation" samples="30" resamples="2000" iterations="448" clockResolution="15.6015" estimatedDuration="456960">
+      <!-- All values in nano seconds -->
+      <mean value="32.2336" lowerBound="32.0699" upperBound="32.881" ci="0.95" />
+      <standardDeviation value="0.847692" lowerBound="0.0801364" upperBound="1.99682" ci="0.95" />
+      <outliers variance="0.0924692" lowMild="0" lowSevere="3" highMild="0" highSevere="3" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_FilterCompensated" samples="30" resamples="2000" iterations="410" clockResolution="15.6015" estimatedDuration="467400">
+      <!-- All values in nano seconds -->
+      <mean value="37.587" lowerBound="36.9528" upperBound="38.6439" ci="0.95" />
+      <standardDeviation value="2.21892" lowerBound="1.45165" upperBound="4.05303" ci="0.95" />
+      <outliers variance="0.28655" lowMild="0" lowSevere="0" highMild="0" highSevere="1" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_FilterSpatial" samples="30" resamples="2000" iterations="74" clockResolution="15.6015" estimatedDuration="468420">
+      <!-- All values in nano seconds -->
+      <mean value="200.234" lowerBound="192.982" upperBound="215.505" ci="0.95" />
+      <standardDeviation value="28.1472" lowerBound="16.7587" upperBound="52.9883" ci="0.95" />
+      <outliers variance="0.687085" lowMild="0" lowSevere="0" highMild="1" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_SH0" samples="30" resamples="2000" iterations="368" clockResolution="15.6015" estimatedDuration="463680">
+      <!-- All values in nano seconds -->
+      <mean value="41.0525" lowerBound="40.7355" upperBound="41.9221" ci="0.95" />
+      <standardDeviation value="1.37729" lowerBound="0.470666" upperBound="2.74307" ci="0.95" />
+      <outliers variance="0.125107" lowMild="0" lowSevere="1" highMild="0" highSevere="2" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_SH1" samples="30" resamples="2000" iterations="329" clockResolution="15.6015" estimatedDuration="463890">
+      <!-- All values in nano seconds -->
+      <mean value="47.4995" lowerBound="45.7974" upperBound="49.921" ci="0.95" />
+      <standardDeviation value="5.60938" lowerBound="4.56904" upperBound="8.1399" ci="0.95" />
+      <outliers variance="0.618353" lowMild="0" lowSevere="0" highMild="0" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_SH2" samples="30" resamples="2000" iterations="301" clockResolution="15.6015" estimatedDuration="460530">
+      <!-- All values in nano seconds -->
+      <mean value="53.3466" lowerBound="51.6301" upperBound="56.8904" ci="0.95" />
+      <standardDeviation value="6.80703" lowerBound="3.75918" upperBound="12.6556" ci="0.95" />
+      <outliers variance="0.652449" lowMild="0" lowSevere="0" highMild="3" highSevere="1" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_SH3" samples="30" resamples="2000" iterations="269" clockResolution="15.6015" estimatedDuration="468060">
+      <!-- All values in nano seconds -->
+      <mean value="60.2875" lowerBound="58.0818" upperBound="66.7807" ci="0.95" />
+      <standardDeviation value="9.77098" lowerBound="3.29367" upperBound="21.2217" ci="0.95" />
+      <outliers variance="0.755012" lowMild="0" lowSevere="0" highMild="0" highSevere="1" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_TemporalSH" samples="30" resamples="2000" iterations="101" clockResolution="15.6015" estimatedDuration="469650">
+      <!-- All values in nano seconds -->
+      <mean value="147.597" lowerBound="141.822" upperBound="160.403" ci="0.95" />
+      <standardDeviation value="22.8844" lowerBound="13.7974" upperBound="40.9122" ci="0.95" />
+      <outliers variance="0.753932" lowMild="0" lowSevere="0" highMild="1" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_Twist" samples="30" resamples="2000" iterations="109" clockResolution="15.6015" estimatedDuration="467610">
+      <!-- All values in nano seconds -->
+      <mean value="283.89" lowerBound="281.291" upperBound="296.336" ci="0.95" />
+      <standardDeviation value="13.5274" lowerBound="0.656603" upperBound="30.0992" ci="0.95" />
+      <outliers variance="0.220844" lowMild="0" lowSevere="0" highMild="0" highSevere="1" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_4D" samples="30" resamples="2000" iterations="228" clockResolution="15.6015" estimatedDuration="465120">
+      <!-- All values in nano seconds -->
+      <mean value="68.731" lowerBound="66.5088" upperBound="72.9269" ci="0.95" />
+      <standardDeviation value="8.42477" lowerBound="5.64375" upperBound="14.2741" ci="0.95" />
+      <outliers variance="0.65126" lowMild="0" lowSevere="0" highMild="1" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_6D" samples="30" resamples="2000" iterations="224" clockResolution="15.6015" estimatedDuration="463680">
+      <!-- All values in nano seconds -->
+      <mean value="64.2292" lowerBound="63.6042" upperBound="65.8065" ci="0.95" />
+      <standardDeviation value="2.53518" lowerBound="0.781781" upperBound="5.09494" ci="0.95" />
+      <outliers variance="0.15738" lowMild="0" lowSevere="0" highMild="0" highSevere="3" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_7D" samples="30" resamples="2000" iterations="171" clockResolution="15.6015" estimatedDuration="466830">
+      <!-- All values in nano seconds -->
+      <mean value="156.066" lowerBound="151.446" upperBound="174.273" ci="0.95" />
+      <standardDeviation value="24.2267" lowerBound="1.04266" upperBound="57.1095" ci="0.95" />
+      <outliers variance="0.753963" lowMild="0" lowSevere="0" highMild="0" highSevere="1" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_7D_TimeFirst" samples="30" resamples="2000" iterations="123" clockResolution="15.6015" estimatedDuration="468630">
+      <!-- All values in nano seconds -->
+      <mean value="127.241" lowerBound="122.797" upperBound="132.851" ci="0.95" />
+      <standardDeviation value="14.4473" lowerBound="12.1926" upperBound="20.4744" ci="0.95" />
+      <outliers variance="0.617128" lowMild="0" lowSevere="0" highMild="0" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_7D_ViewFirst" samples="30" resamples="2000" iterations="137" clockResolution="15.6015" estimatedDuration="468540">
+      <!-- All values in nano seconds -->
+      <mean value="116.453" lowerBound="111.319" upperBound="123.119" ci="0.95" />
+      <standardDeviation value="16.4176" lowerBound="13.6574" upperBound="23.0664" ci="0.95" />
+      <outliers variance="0.719241" lowMild="0" lowSevere="0" highMild="0" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_EwaJVP" samples="30" resamples="2000" iterations="229" clockResolution="15.6015" estimatedDuration="467160">
+      <!-- All values in nano seconds -->
+      <mean value="55.5924" lowerBound="54.8937" upperBound="57.0771" ci="0.95" />
+      <standardDeviation value="2.77028" lowerBound="1.53357" upperBound="4.32843" ci="0.95" />
+      <outliers variance="0.221914" lowMild="0" lowSevere="0" highMild="0" highSevere="4" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_EwaVJP" samples="30" resamples="2000" iterations="244" clockResolution="15.6015" estimatedDuration="468480">
+      <!-- All values in nano seconds -->
+      <mean value="56.7923" lowerBound="55.4809" upperBound="58.1175" ci="0.95" />
+      <standardDeviation value="3.86795" lowerBound="3.11969" upperBound="5.39278" ci="0.95" />
+      <outliers variance="0.351571" lowMild="0" lowSevere="0" highMild="1" highSevere="0" />
+    </BenchmarkResults>
+    <BenchmarkResults name="GS_CoverageAD" samples="30" resamples="2000" iterations="163" clockResolution="15.6015" estimatedDuration="469440">
+      <!-- All values in nano seconds -->
+      <mean value="91.0675" lowerBound="90.1268" upperBound="93.2965" ci="0.95" />
+      <standardDeviation value="3.63347" lowerBound="0.36639" upperBound="6.31753" ci="0.95" />
+      <outliers variance="0.157578" lowMild="0" lowSevere="0" highMild="0" highSevere="2" />
+    </BenchmarkResults>
+    <OverallResult success="true" skips="0" />
+  </TestCase>
+  <OverallResults successes="25" failures="0" expectedFailures="0" skips="0" />
+  <OverallResultsCases successes="1" failures="0" expectedFailures="0" skips="0" />
+</Catch2TestRun>

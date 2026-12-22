@@ -1,0 +1,37 @@
+{
+  "sources": [
+    {
+      "path": "examples\\gs\\gpu.cpp",
+      "Hash": "88F3BEBBB79571C69AC472B6C1CDF44B73E777D206E2CFC786690D2C4464B9BE"
+    },
+    {
+      "path": "examples\\gs\\gpu.hpp",
+      "Hash": "824A8DFA5BD8F9FFB4A12C645C2C707AB9F87B4E90F3E567E074B4E4032A897E"
+    },
+    {
+      "path": "examples\\gs\\viewer.cpp",
+      "Hash": "BA365D40B3E9CF22B9907E6C597D493186A5A8BBC51B5989E376EECBF4CFF510"
+    },
+    {
+      "path": "examples\\gs\\viewer.slang",
+      "Hash": "F6C5679885BA559170B62324A80A9917A05A32B430874C4A06523546C32C0753"
+    },
+    {
+      "path": "examples\\gs\\ply.hpp",
+      "Hash": "64FAA9A4622A2BC43F3DDE4F9A4E13DA2EC988FF71F6CC8CB4D2441676EE5939"
+    },
+    {
+      "path": "tools\\gpu\\splat-viewer.cpp",
+      "Hash": "3354EFEE8E3A6B3B9302F9D26B78777E83D4EE62C78188CCED7FABEDB7B67844"
+    }
+  ],
+  "cases": "fixed analytic grid",
+  "compiler": "clang version 23.1.0 (https://github.com/llvm/llvm-project ea7d852a70e8bdfaf601d6626a760f9771b2c4b4)",
+  "executable": "1FEAAC48F433DABF2CCB5B543B547A0F5DD0C18530628DF63234FCB8C19114A1",
+  "programs": {
+    "source": "888F09BE3BFFF0FFB1F3546F232C9DB2369C910BFB88ED68EBE32AF272AD9F86",
+    "ir": "888F09BE3BFFF0FFB1F3546F232C9DB2369C910BFB88ED68EBE32AF272AD9F86"
+  },
+  "precision": "precise-column",
+  "manifest": "97EE4E228224A7F2CEE25525F30E6C8062312B2BC6365821AF2384D57F1DBC4B"
+}
